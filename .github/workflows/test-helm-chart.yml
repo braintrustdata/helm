@@ -21,7 +21,8 @@ jobs:
 
       - name: Install helm-unittest
         run: |
-          helm plugin install https://github.com/helm-unittest/helm-unittest.git --verify=false
+          # v1.3.0 install hook fails checksum validation (sha256sum: no properly formatted checksum lines)
+          helm plugin install https://github.com/helm-unittest/helm-unittest.git --version v1.2.1 --verify=false
 
       - name: Run unit tests
         run: |
