@@ -43,8 +43,8 @@ metadata:
 data:
   ORG_NAME: {{ $orgName | quote }}
   PRIMARY_ORG_NAME: {{ $primaryOrgName | quote }}
-  # reported as deployment_mode by the API /version endpoint
-  BRAINTRUST_DEPLOYMENT_MODE: "helm"
+  # reported as deployment_type by the API /version endpoint and api.status.env metric
+  API_DEPLOYMENT_TYPE: "helm"
   # emit v3 spans in py+ts sdks. remove this setting when v4 migration is complete
   BRAINTRUST_LEGACY_IDS: "true"
   {{- with $allowedOrgIds }}
