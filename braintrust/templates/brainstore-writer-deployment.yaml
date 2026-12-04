@@ -1,6 +1,7 @@
 {{- $ordering := include "braintrust.deploymentOrdering.config" . | fromYaml -}}
 {{- $rollout := include "braintrust.deploymentRollout.config" (dict "config" .Values.brainstore.writer) | fromYaml -}}
 {{- include "braintrust.deploymentRollout.validate" (dict "path" "brainstore.writer" "config" $rollout) }}
+{{- $autoscaling := include "braintrust.brainstoreWriter.autoscaling" . | fromYaml -}}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -15,7 +16,22 @@ metadata:
     {{- toYaml . | nindent 4 }}
   {{- end }}
 spec:
+  {{- if $autoscaling.enabled }}
+  {{- /*
+  The HPA owns the replica count. An upgrade that removes spec.replicas from the
+  manifest resets the Deployment to 1 pod, which stops in-flight compactions.
+  When Helm can read the live Deployment, keep its current count (at least
+  minReplicas) so that enabling autoscaling and later upgrades do not shrink it.
+  Without cluster access (helm template, client-side dry run), lookup is empty
+  and the field is omitted.
+  */}}
+  {{- $live := lookup "apps/v1" "Deployment" (include "braintrust.namespace" .) .Values.brainstore.writer.name }}
+  {{- if $live }}
+  replicas: {{ max (int (dig "spec" "replicas" 1 $live)) (int $autoscaling.minReplicas) }}
+  {{- end }}
+  {{- else }}
   replicas: {{ .Values.brainstore.writer.replicas }}
+  {{- end }}
   minReadySeconds: {{ $rollout.minReadySeconds }}
   progressDeadlineSeconds: {{ add (int $rollout.progressDeadlineSeconds) (ternary (int $ordering.timeoutSeconds) 0 $ordering.enabled) }}
   strategy:
@@ -83,6 +99,10 @@ spec:
           args: ["web"]
           ports:
             - containerPort: {{ .Values.brainstore.writer.service.port }}
+              {{- if $autoscaling.enabled }}
+              # A named port limits AutoscalingMetric discovery to this container, excluding init containers.
+              name: writer-metrics
+              {{- end }}
           resources:
             {{- include "braintrust.brainstoreResources" (dict
               "root" .
@@ -143,6 +163,11 @@ spec:
                   key: FUNCTION_SECRET_KEY
             {{- if .Values.brainstore.writer.extraEnvVars }}
             {{- toYaml .Values.brainstore.writer.extraEnvVars | nindent 12 }}
+            {{- end }}
+            {{- if $autoscaling.enabled }}
+            # After extraEnvVars so that the HPA metrics cannot be turned off by accident.
+            - name: BRAINSTORE_ENABLE_PROMETHEUS_METRICS
+              value: "true"
             {{- end }}
           volumeMounts:
             - name: cache-volume

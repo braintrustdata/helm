@@ -271,6 +271,138 @@ Validate API autoscaling prerequisites (GKE + AutoscalingMetric CRD).
 {{- end -}}
 
 {{/*
+Brainstore writer autoscaling defaults. Keep these equal to values.yaml.
+The template applies them because `helm upgrade --reuse-values` from a chart
+that predates writer autoscaling does not merge in new chart values.
+*/}}
+{{- define "braintrust.brainstoreWriter.autoscalingDefaults" -}}
+enabled: false
+minReplicas: 1
+maxReplicas: 10
+metricsPath: /metrics
+compactionQueueSize:
+  targetAverageValue: "15"
+mergeLoopSegments:
+  targetAverageValue: "400"
+indexingPermitsUtilization:
+  scaleUpAbove: "0.95"
+  scaleDownBelow: "0.7"
+behavior:
+  scaleUp:
+    stabilizationWindowSeconds: 180
+    selectPolicy: Max
+    policies:
+      - type: Percent
+        value: 25
+        periodSeconds: 60
+      - type: Pods
+        value: 1
+        periodSeconds: 60
+  scaleDown:
+    stabilizationWindowSeconds: 1800
+    selectPolicy: Min
+    policies:
+      - type: Pods
+        value: 1
+        periodSeconds: 900
+{{- end -}}
+
+{{/*
+The first Brainstore release that serves the writer autoscaling gauges.
+TODO(INF-1002): placeholder. The gauges are not in 2.26.0. Set the real release
+here and in README.md after the Brainstore change ships.
+*/}}
+{{- define "braintrust.brainstoreWriter.autoscalingMinimumVersion" -}}
+2.27.0
+{{- end -}}
+
+{{/*
+Resolved Brainstore writer autoscaling settings. Missing or null settings use
+the defaults above. When enabled, the settings and prerequisites are validated.
+*/}}
+{{- define "braintrust.brainstoreWriter.autoscaling" -}}
+{{- $defaults := include "braintrust.brainstoreWriter.autoscalingDefaults" . | fromYaml -}}
+{{- $provided := (.Values.brainstore.writer | default dict).autoscaling | default dict -}}
+{{- $config := dict -}}
+{{- /* index, not get: get returns "" for a missing key, which hides the default. */ -}}
+{{- range $key := list "enabled" "minReplicas" "maxReplicas" "metricsPath" "behavior" -}}
+{{- $value := index $provided $key -}}
+{{- $_ := set $config $key (ternary (index $defaults $key) $value (kindIs "invalid" $value)) -}}
+{{- end -}}
+{{- range $metric, $keys := dict "compactionQueueSize" (list "targetAverageValue") "mergeLoopSegments" (list "targetAverageValue") "indexingPermitsUtilization" (list "scaleUpAbove" "scaleDownBelow") -}}
+{{- $section := index $provided $metric | default dict -}}
+{{- if not (kindIs "map" $section) -}}
+{{- fail (printf "brainstore.writer.autoscaling.%s must be a map" $metric) -}}
+{{- end -}}
+{{- $resolved := dict -}}
+{{- range $key := $keys -}}
+{{- $value := index $section $key -}}
+{{- $_ := set $resolved $key (ternary (index $defaults $metric $key) $value (kindIs "invalid" $value)) -}}
+{{- end -}}
+{{- $_ := set $config $metric $resolved -}}
+{{- end -}}
+{{- if $config.enabled -}}
+{{- if ne .Values.cloud "google" -}}
+{{- fail "brainstore.writer.autoscaling is currently only supported when cloud is google (GKE)" -}}
+{{- end -}}
+{{- if not (.Capabilities.APIVersions.Has "autoscaling.gke.io/v1beta1") -}}
+{{- fail "brainstore.writer.autoscaling requires the AutoscalingMetric API (autoscaling.gke.io/v1beta1). Use GKE 1.35.1 or later, or verify with: kubectl api-resources | grep autoscalingmetric. For helm template without a cluster, pass --api-versions=autoscaling.gke.io/v1beta1." -}}
+{{- end -}}
+{{- if or (not (regexMatch "^[1-9][0-9]*$" (toString $config.minReplicas))) (not (regexMatch "^[1-9][0-9]*$" (toString $config.maxReplicas))) (lt (int $config.maxReplicas) (int $config.minReplicas)) -}}
+{{- fail "brainstore.writer.autoscaling requires positive integer minReplicas and maxReplicas >= minReplicas" -}}
+{{- end -}}
+{{- if or (not (kindIs "string" $config.metricsPath)) (not (hasPrefix "/" $config.metricsPath)) -}}
+{{- fail "brainstore.writer.autoscaling.metricsPath must be an absolute HTTP path" -}}
+{{- end -}}
+{{- range $setting := list "compactionQueueSize.targetAverageValue" "mergeLoopSegments.targetAverageValue" "indexingPermitsUtilization.scaleUpAbove" "indexingPermitsUtilization.scaleDownBelow" -}}
+{{- $parts := splitList "." $setting -}}
+{{- $value := index $config (index $parts 0) (index $parts 1) | toString -}}
+{{- if or (not (regexMatch "^([0-9]+\\.?[0-9]*|\\.[0-9]+)$" $value)) (le (float64 $value) 0.0) -}}
+{{- fail (printf "brainstore.writer.autoscaling.%s must be a positive number" $setting) -}}
+{{- end -}}
+{{- end -}}
+{{- $up := float64 (toString $config.indexingPermitsUtilization.scaleUpAbove) -}}
+{{- $down := float64 (toString $config.indexingPermitsUtilization.scaleDownBelow) -}}
+{{- if or (gt $up 1.0) (ge $down $up) -}}
+{{- fail "brainstore.writer.autoscaling.indexingPermitsUtilization requires 0 < scaleDownBelow < scaleUpAbove <= 1" -}}
+{{- end -}}
+{{- if not (kindIs "map" $config.behavior) -}}
+{{- fail "brainstore.writer.autoscaling.behavior must be a map" -}}
+{{- end -}}
+{{- /*
+An HPA has one target for each metric, plus a tolerance for each direction.
+It scales up when the average exceeds target x (1 + scaleUp.tolerance), and
+scales down when it falls below target x (1 - scaleDown.tolerance). A target at
+the midpoint of the two thresholds gives the same tolerance in both directions.
+Values are whole milli-units so that the API server keeps them unchanged.
+*/ -}}
+{{- $target := divf (addf $up $down) 2.0 -}}
+{{- $tolerance := divf (subf $up $down) (addf $up $down) -}}
+{{- $_ := set $config.indexingPermitsUtilization "targetAverageValue" (printf "%dm" (int (round (mulf $target 1000.0) 0))) -}}
+{{- $toleranceMilli := printf "%dm" (int (round (mulf $tolerance 1000.0) 0)) -}}
+{{- $behavior := deepCopy $config.behavior -}}
+{{- range $direction := list "scaleUp" "scaleDown" -}}
+{{- $rules := index $behavior $direction | default dict -}}
+{{- if not (kindIs "map" $rules) -}}
+{{- fail (printf "brainstore.writer.autoscaling.behavior.%s must be a map" $direction) -}}
+{{- end -}}
+{{- if not (hasKey $rules "tolerance") -}}
+{{- $_ := set $rules "tolerance" $toleranceMilli -}}
+{{- end -}}
+{{- $_ := set $behavior $direction $rules -}}
+{{- end -}}
+{{- $_ := set $config "behavior" $behavior -}}
+{{- /* Only release tags carry a version. Commit SHAs and custom tags are the operator's responsibility. */ -}}
+{{- $tag := first (splitList "@" (toString .Values.brainstore.image.tag)) -}}
+{{- $minimum := include "braintrust.brainstoreWriter.autoscalingMinimumVersion" . -}}
+{{- if and (regexMatch "^v?(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$" $tag) (not (semverCompare (printf ">=%s" $minimum) $tag)) -}}
+{{- fail (printf "brainstore.writer.autoscaling requires brainstore image v%s or newer. brainstore.image.tag is %q, which does not serve the writer autoscaling metrics." $minimum $tag) -}}
+{{- end -}}
+{{- end -}}
+{{- toYaml $config -}}
+{{- end -}}
+
+{{/*
 Render Brainstore container resources with provider-specific ephemeral storage.
 
 Google Autopilot keeps the legacy behavior of defaulting the ephemeral-storage

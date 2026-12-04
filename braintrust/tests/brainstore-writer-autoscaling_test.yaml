@@ -1,0 +1,859 @@
+suite: test Brainstore writer autoscaling on GKE
+templates:
+  - brainstore-writer-deployment.yaml
+  - brainstore-writer-hpa.yaml
+  - brainstore-writer-autoscaling-metric.yaml
+  - brainstore-automationwriter-deployment.yaml
+  - brainstore-reader-deployment.yaml
+  # The Deployments include their ConfigMap checksums.
+  - brainstore-writer-configmap.yaml
+  - brainstore-automationwriter-configmap.yaml
+  - brainstore-reader-configmap.yaml
+capabilities:
+  apiVersions:
+    - autoscaling.gke.io/v1beta1
+release:
+  namespace: braintrust
+values:
+  - __fixtures__/base-values.yaml
+  - __fixtures__/google-values.yaml
+set:
+  # The minimum Brainstore release is a placeholder. A high tag keeps these tests
+  # independent of the final value. The gauges are not in v2.26.0 or older.
+  brainstore.image.tag: v9.0.0
+  # Test workload details independently of release ordering.
+  deploymentOrdering.enabled: false
+tests:
+  # Disabled paths
+
+  - it: should keep fixed replicas and render no autoscaling resources by default
+    asserts:
+      - hasDocuments:
+          count: 0
+        template: brainstore-writer-hpa.yaml
+      - hasDocuments:
+          count: 0
+        template: brainstore-writer-autoscaling-metric.yaml
+      - equal:
+          path: spec.replicas
+          value: 1
+        template: brainstore-writer-deployment.yaml
+      - notExists:
+          path: spec.template.spec.containers[0].ports[0].name
+        template: brainstore-writer-deployment.yaml
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: BRAINSTORE_ENABLE_PROMETHEUS_METRICS
+            value: "true"
+        template: brainstore-writer-deployment.yaml
+
+  - it: should keep fixed replicas on AWS by default
+    template: brainstore-writer-deployment.yaml
+    values:
+      - __fixtures__/aws-values.yaml
+    set:
+      cloud: aws
+      brainstore.writer.replicas: 3
+    asserts:
+      - equal:
+          path: spec.replicas
+          value: 3
+      - notExists:
+          path: spec.template.spec.containers[0].ports[0].name
+
+  - it: should keep fixed replicas on Azure by default
+    template: brainstore-writer-deployment.yaml
+    values:
+      - __fixtures__/azure-values.yaml
+    set:
+      cloud: azure
+      brainstore.writer.replicas: 3
+    asserts:
+      - equal:
+          path: spec.replicas
+          value: 3
+
+  - it: should keep an explicit zero replica count when autoscaling is disabled
+    template: brainstore-writer-deployment.yaml
+    set:
+      brainstore.writer.replicas: 0
+    asserts:
+      - equal:
+          path: spec.replicas
+          value: 0
+
+  - it: should treat a null enabled flag as disabled
+    set:
+      brainstore.writer.autoscaling.enabled: null
+    asserts:
+      - hasDocuments:
+          count: 0
+        template: brainstore-writer-hpa.yaml
+      - equal:
+          path: spec.replicas
+          value: 1
+        template: brainstore-writer-deployment.yaml
+
+  - it: should stay disabled when reused values omit the autoscaling map
+    values:
+      - __fixtures__/reuse-brainstore-writer-autoscaling-values.yaml
+    set:
+      brainstore.writer.replicas: 2
+    asserts:
+      - hasDocuments:
+          count: 0
+        template: brainstore-writer-hpa.yaml
+      - hasDocuments:
+          count: 0
+        template: brainstore-writer-autoscaling-metric.yaml
+      - equal:
+          path: spec.replicas
+          value: 2
+        template: brainstore-writer-deployment.yaml
+
+  - it: should not validate settings while autoscaling is disabled
+    set:
+      cloud: aws
+      brainstore.image.tag: v1.0.0
+      brainstore.writer.autoscaling.minReplicas: 0
+      brainstore.writer.autoscaling.metricsPath: metrics
+    template: brainstore-writer-hpa.yaml
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  # Enabled path
+
+  - it: should scale on the three writer gauges and leave replica ownership to the HPA
+    set:
+      brainstore.writer.autoscaling.enabled: true
+    asserts:
+      - equal:
+          path: spec
+          value:
+            scaleTargetRef:
+              apiVersion: apps/v1
+              kind: Deployment
+              name: brainstore-writer
+            minReplicas: 1
+            maxReplicas: 10
+            metrics:
+              - type: Pods
+                pods:
+                  metric:
+                    name: autoscaling.gke.io|brainstore-writer|brainstore-compaction-queue-size
+                  target:
+                    type: AverageValue
+                    averageValue: "15"
+              - type: Pods
+                pods:
+                  metric:
+                    name: autoscaling.gke.io|brainstore-writer|brainstore-merge-loop-segments
+                  target:
+                    type: AverageValue
+                    averageValue: "400"
+              - type: Pods
+                pods:
+                  metric:
+                    name: autoscaling.gke.io|brainstore-writer|brainstore-indexing-permits-utilization
+                  target:
+                    type: AverageValue
+                    averageValue: "825m"
+            behavior: &defaultBehavior
+              scaleUp:
+                stabilizationWindowSeconds: 180
+                selectPolicy: Max
+                tolerance: 152m
+                policies:
+                  - type: Percent
+                    value: 25
+                    periodSeconds: 60
+                  - type: Pods
+                    value: 1
+                    periodSeconds: 60
+              scaleDown:
+                stabilizationWindowSeconds: 1800
+                selectPolicy: Min
+                tolerance: 152m
+                policies:
+                  - type: Pods
+                    value: 1
+                    periodSeconds: 900
+        template: brainstore-writer-hpa.yaml
+      - equal:
+          path: metadata.namespace
+          value: braintrust
+        template: brainstore-writer-hpa.yaml
+      - equal:
+          path: spec
+          value:
+            metrics:
+              - pod:
+                  selector:
+                    matchLabels:
+                      app: brainstore-writer
+                  containers:
+                    - endpoint:
+                        port: writer-metrics
+                        path: /metrics
+                      metrics:
+                        - gauge:
+                            name: brainstore-compaction-queue-size
+                            prometheusMetricName: brainstore_backfill_compaction_queue_size
+                        - gauge:
+                            name: brainstore-merge-loop-segments
+                            prometheusMetricName: brainstore_backfill_merge_loop_segments
+                        - gauge:
+                            name: brainstore-indexing-permits-utilization
+                            prometheusMetricName: brainstore_indexing_permits_utilization
+        template: brainstore-writer-autoscaling-metric.yaml
+      - notExists:
+          path: spec.replicas
+        template: brainstore-writer-deployment.yaml
+      - equal:
+          path: spec.template.spec.containers[0].ports
+          value:
+            - containerPort: 4000
+              name: writer-metrics
+        template: brainstore-writer-deployment.yaml
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: BRAINSTORE_ENABLE_PROMETHEUS_METRICS
+            value: "true"
+        template: brainstore-writer-deployment.yaml
+
+  - it: should not change readers or the automation writer pool
+    set:
+      brainstore.writer.autoscaling.enabled: true
+      brainstore.automationwriter.replicas: 2
+    asserts:
+      - equal:
+          path: spec.replicas
+          value: 2
+        template: brainstore-automationwriter-deployment.yaml
+      - notExists:
+          path: spec.template.spec.containers[0].ports[0].name
+        template: brainstore-automationwriter-deployment.yaml
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: BRAINSTORE_ENABLE_PROMETHEUS_METRICS
+            value: "true"
+        template: brainstore-automationwriter-deployment.yaml
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: BRAINSTORE_ENABLE_PROMETHEUS_METRICS
+            value: "true"
+        template: brainstore-reader-deployment.yaml
+
+  - it: should set the metrics flag after extraEnvVars so that users cannot turn it off by accident
+    template: brainstore-writer-deployment.yaml
+    set:
+      brainstore.writer.autoscaling.enabled: true
+      brainstore.writer.extraEnvVars:
+        - name: BRAINSTORE_ENABLE_PROMETHEUS_METRICS
+          value: "false"
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].env[-1]
+          value:
+            name: BRAINSTORE_ENABLE_PROMETHEUS_METRICS
+            value: "true"
+
+  - it: should keep the named port on the writer container when init containers and sidecars exist
+    set:
+      deploymentOrdering.enabled: true
+      brainstore.writer.autoscaling.enabled: true
+      brainstore.writer.extraContainers:
+        - name: sidecar
+          image: busybox
+          ports:
+            - containerPort: 9090
+    asserts:
+      - exists:
+          path: spec.template.spec.initContainers[0]
+        template: brainstore-writer-deployment.yaml
+      - notExists:
+          path: spec.template.spec.initContainers[0].ports
+        template: brainstore-writer-deployment.yaml
+      - equal:
+          path: spec.template.spec.containers[0].name
+          value: brainstore-writer
+        template: brainstore-writer-deployment.yaml
+      - equal:
+          path: spec.template.spec.containers[0].ports[0].name
+          value: writer-metrics
+        template: brainstore-writer-deployment.yaml
+      - notExists:
+          path: spec.template.spec.containers[1].ports[0].name
+        template: brainstore-writer-deployment.yaml
+      - equal:
+          path: spec.metrics[0].pod.containers[0].endpoint.port
+          value: writer-metrics
+        template: brainstore-writer-autoscaling-metric.yaml
+
+  - it: should follow a custom writer name, port, and metrics path
+    set:
+      brainstore.writer.name: custom-writer
+      brainstore.writer.service.port: 4888
+      brainstore.writer.autoscaling:
+        enabled: true
+        metricsPath: /custom-metrics
+    asserts:
+      - equal:
+          path: spec.scaleTargetRef.name
+          value: custom-writer
+        template: brainstore-writer-hpa.yaml
+      - equal:
+          path: spec.metrics[1].pods.metric.name
+          value: autoscaling.gke.io|custom-writer|brainstore-merge-loop-segments
+        template: brainstore-writer-hpa.yaml
+      - equal:
+          path: metadata.name
+          value: custom-writer
+        template: brainstore-writer-autoscaling-metric.yaml
+      - equal:
+          path: spec.metrics[0].pod.selector.matchLabels.app
+          value: custom-writer
+        template: brainstore-writer-autoscaling-metric.yaml
+      - equal:
+          path: spec.metrics[0].pod.containers[0].endpoint.path
+          value: /custom-metrics
+        template: brainstore-writer-autoscaling-metric.yaml
+      - equal:
+          path: spec.template.spec.containers[0].ports
+          value:
+            - containerPort: 4888
+              name: writer-metrics
+        template: brainstore-writer-deployment.yaml
+
+  - it: should honor custom bounds, targets, and behavior
+    set:
+      brainstore.writer.autoscaling:
+        enabled: true
+        minReplicas: 2
+        maxReplicas: 20
+        compactionQueueSize:
+          targetAverageValue: 30
+        mergeLoopSegments:
+          targetAverageValue: "800"
+        indexingPermitsUtilization:
+          scaleUpAbove: 0.9
+          scaleDownBelow: "0.5"
+        behavior:
+          scaleDown:
+            stabilizationWindowSeconds: 600
+    asserts:
+      - equal:
+          path: spec.minReplicas
+          value: 2
+        template: brainstore-writer-hpa.yaml
+      - equal:
+          path: spec.maxReplicas
+          value: 20
+        template: brainstore-writer-hpa.yaml
+      - equal:
+          path: spec.metrics[0].pods.target.averageValue
+          value: "30"
+        template: brainstore-writer-hpa.yaml
+      - equal:
+          path: spec.metrics[1].pods.target.averageValue
+          value: "800"
+        template: brainstore-writer-hpa.yaml
+      - equal:
+          path: spec.metrics[2].pods.target.averageValue
+          value: 700m
+        template: brainstore-writer-hpa.yaml
+      - equal:
+          path: spec.behavior.scaleDown.stabilizationWindowSeconds
+          value: 600
+        template: brainstore-writer-hpa.yaml
+      - equal:
+          path: spec.behavior.scaleDown.tolerance
+          value: 286m
+        template: brainstore-writer-hpa.yaml
+      - equal:
+          path: spec.behavior.scaleUp.tolerance
+          value: 286m
+        template: brainstore-writer-hpa.yaml
+
+  - it: should accept a scale-up threshold of exactly 1
+    template: brainstore-writer-hpa.yaml
+    set:
+      brainstore.writer.autoscaling.enabled: true
+      brainstore.writer.autoscaling.indexingPermitsUtilization.scaleUpAbove: "1"
+    asserts:
+      - equal:
+          path: spec.metrics[2].pods.target.averageValue
+          value: 850m
+      - equal:
+          path: spec.behavior.scaleUp.tolerance
+          value: 176m
+
+  - it: should keep a tolerance that the user sets in behavior
+    template: brainstore-writer-hpa.yaml
+    set:
+      brainstore.writer.autoscaling.enabled: true
+      brainstore.writer.autoscaling.behavior.scaleUp.tolerance: 50m
+    asserts:
+      - equal:
+          path: spec.behavior.scaleUp.tolerance
+          value: 50m
+      - equal:
+          path: spec.behavior.scaleDown.tolerance
+          value: 152m
+
+  - it: should accept minReplicas equal to maxReplicas
+    template: brainstore-writer-hpa.yaml
+    set:
+      brainstore.writer.autoscaling.enabled: true
+      brainstore.writer.autoscaling.minReplicas: 3
+      brainstore.writer.autoscaling.maxReplicas: 3
+    asserts:
+      - equal:
+          path: spec.minReplicas
+          value: 3
+
+  - it: should merge writer and global labels and annotations without reader labels
+    set:
+      brainstore.writer.autoscaling.enabled: true
+      global.labels.shared: global
+      global.labels.tier: global-tier
+      brainstore.writer.labels.tier: writer-tier
+      brainstore.writer.labels.writer-only: writer
+      brainstore.reader.labels.reader-only: reader
+      brainstore.writer.annotations.hpa.hpa-note: hpa
+      brainstore.writer.annotations.autoscalingMetric.metric-note: metric
+    asserts:
+      - equal:
+          path: metadata.labels
+          value:
+            shared: global
+            tier: writer-tier
+            writer-only: writer
+        template: brainstore-writer-hpa.yaml
+      - equal:
+          path: metadata.labels
+          value:
+            shared: global
+            tier: writer-tier
+            writer-only: writer
+        template: brainstore-writer-autoscaling-metric.yaml
+      - equal:
+          path: metadata.annotations
+          value:
+            hpa-note: hpa
+        template: brainstore-writer-hpa.yaml
+      - equal:
+          path: metadata.annotations
+          value:
+            metric-note: metric
+        template: brainstore-writer-autoscaling-metric.yaml
+      - notExists:
+          path: metadata.labels["reader-only"]
+        template: brainstore-writer-hpa.yaml
+
+  # Upgrades and empty values
+
+  - it: should fill defaults when reused values enable autoscaling with only a partial override
+    values:
+      - __fixtures__/reuse-brainstore-writer-autoscaling-values.yaml
+    set:
+      brainstore.writer.autoscaling.enabled: true
+      brainstore.writer.autoscaling.maxReplicas: 4
+    asserts: &reusedDefaults
+      - equal:
+          path: spec.minReplicas
+          value: 1
+        template: brainstore-writer-hpa.yaml
+      - equal:
+          path: spec.metrics[0].pods.target.averageValue
+          value: "15"
+        template: brainstore-writer-hpa.yaml
+      - equal:
+          path: spec.metrics[1].pods.target.averageValue
+          value: "400"
+        template: brainstore-writer-hpa.yaml
+      - equal:
+          path: spec.metrics[2].pods.target.averageValue
+          value: 825m
+        template: brainstore-writer-hpa.yaml
+      - equal:
+          path: spec.behavior
+          value: *defaultBehavior
+        template: brainstore-writer-hpa.yaml
+      - notExists:
+          path: metadata.annotations
+        template: brainstore-writer-hpa.yaml
+      - equal:
+          path: spec.metrics[0].pod.containers[0].endpoint.path
+          value: /metrics
+        template: brainstore-writer-autoscaling-metric.yaml
+      - notExists:
+          path: spec.replicas
+        template: brainstore-writer-deployment.yaml
+
+  - it: should cap reused defaults with the partial override
+    template: brainstore-writer-hpa.yaml
+    values:
+      - __fixtures__/reuse-brainstore-writer-autoscaling-values.yaml
+    set:
+      brainstore.writer.autoscaling.enabled: true
+      brainstore.writer.autoscaling.maxReplicas: 4
+    asserts:
+      - equal:
+          path: spec.maxReplicas
+          value: 4
+
+  - it: should default individual null settings while autoscaling is enabled
+    set:
+      brainstore.writer.autoscaling:
+        enabled: true
+        minReplicas: null
+        maxReplicas: null
+        metricsPath: null
+        behavior: null
+        compactionQueueSize: null
+        mergeLoopSegments:
+          targetAverageValue: null
+        indexingPermitsUtilization: null
+    asserts: *reusedDefaults
+
+  # Lookup of the live Deployment keeps the current count during upgrades.
+
+  - it: should keep the live replica count when autoscaling is enabled on a running writer
+    template: brainstore-writer-deployment.yaml
+    kubernetesProvider: &liveWriter
+      scheme:
+        apps/v1/Deployment:
+          gvr:
+            group: apps
+            version: v1
+            resource: deployments
+          namespaced: true
+      objects:
+        - apiVersion: apps/v1
+          kind: Deployment
+          metadata:
+            name: brainstore-writer
+            namespace: braintrust
+          spec:
+            replicas: 4.0
+    set:
+      brainstore.writer.replicas: 4
+      brainstore.writer.autoscaling.enabled: true
+    asserts:
+      - equal:
+          path: spec.replicas
+          value: 4
+
+  - it: should raise the live replica count to minReplicas
+    template: brainstore-writer-deployment.yaml
+    kubernetesProvider: *liveWriter
+    set:
+      brainstore.writer.autoscaling.enabled: true
+      brainstore.writer.autoscaling.minReplicas: 6
+      brainstore.writer.autoscaling.maxReplicas: 10
+    asserts:
+      - equal:
+          path: spec.replicas
+          value: 6
+
+  - it: should raise a live writer scaled to zero to minReplicas
+    template: brainstore-writer-deployment.yaml
+    kubernetesProvider:
+      scheme:
+        apps/v1/Deployment:
+          gvr:
+            group: apps
+            version: v1
+            resource: deployments
+          namespaced: true
+      objects:
+        - apiVersion: apps/v1
+          kind: Deployment
+          metadata:
+            name: brainstore-writer
+            namespace: braintrust
+          spec:
+            replicas: 0.0
+    set:
+      brainstore.writer.autoscaling.enabled: true
+      brainstore.writer.autoscaling.minReplicas: 2
+    asserts:
+      - equal:
+          path: spec.replicas
+          value: 2
+
+  - it: should restore the configured fixed count when autoscaling is disabled again
+    template: brainstore-writer-deployment.yaml
+    kubernetesProvider: *liveWriter
+    set:
+      brainstore.writer.replicas: 3
+    asserts:
+      - equal:
+          path: spec.replicas
+          value: 3
+
+  # Validation
+
+  - it: should reject AWS
+    template: brainstore-writer-hpa.yaml
+    set:
+      cloud: aws
+      brainstore.writer.autoscaling.enabled: true
+    asserts:
+      - failedTemplate: &unsupportedCloud
+          errorMessage: brainstore.writer.autoscaling is currently only supported when cloud is google (GKE)
+
+  - it: should reject Azure
+    template: brainstore-writer-hpa.yaml
+    set:
+      cloud: azure
+      brainstore.writer.autoscaling.enabled: true
+    asserts:
+      - failedTemplate: *unsupportedCloud
+
+  - it: should reject a zero minimum
+    template: brainstore-writer-hpa.yaml
+    set:
+      brainstore.writer.autoscaling.enabled: true
+      brainstore.writer.autoscaling.minReplicas: 0
+    asserts:
+      - failedTemplate: &invalidBounds
+          errorMessage: brainstore.writer.autoscaling requires positive integer minReplicas and maxReplicas >= minReplicas
+
+  - it: should reject an empty minimum
+    template: brainstore-writer-hpa.yaml
+    set:
+      brainstore.writer.autoscaling.enabled: true
+      brainstore.writer.autoscaling.minReplicas: ""
+    asserts:
+      - failedTemplate: *invalidBounds
+
+  - it: should reject a fractional minimum
+    template: brainstore-writer-hpa.yaml
+    set:
+      brainstore.writer.autoscaling.enabled: true
+      brainstore.writer.autoscaling.minReplicas: 1.5
+    asserts:
+      - failedTemplate: *invalidBounds
+
+  - it: should reject a negative maximum
+    template: brainstore-writer-hpa.yaml
+    set:
+      brainstore.writer.autoscaling.enabled: true
+      brainstore.writer.autoscaling.maxReplicas: -1
+    asserts:
+      - failedTemplate: *invalidBounds
+
+  - it: should reject a maximum below the minimum
+    template: brainstore-writer-hpa.yaml
+    set:
+      brainstore.writer.autoscaling.enabled: true
+      brainstore.writer.autoscaling.minReplicas: 4
+      brainstore.writer.autoscaling.maxReplicas: 3
+    asserts:
+      - failedTemplate: *invalidBounds
+
+  - it: should reject a relative metrics path
+    template: brainstore-writer-hpa.yaml
+    set:
+      brainstore.writer.autoscaling.enabled: true
+      brainstore.writer.autoscaling.metricsPath: metrics
+    asserts:
+      - failedTemplate: &invalidPath
+          errorMessage: brainstore.writer.autoscaling.metricsPath must be an absolute HTTP path
+
+  - it: should reject an empty metrics path
+    template: brainstore-writer-hpa.yaml
+    set:
+      brainstore.writer.autoscaling.enabled: true
+      brainstore.writer.autoscaling.metricsPath: ""
+    asserts:
+      - failedTemplate: *invalidPath
+
+  - it: should reject a zero queue target
+    template: brainstore-writer-hpa.yaml
+    set:
+      brainstore.writer.autoscaling.enabled: true
+      brainstore.writer.autoscaling.compactionQueueSize.targetAverageValue: 0
+    asserts:
+      - failedTemplate:
+          errorMessage: brainstore.writer.autoscaling.compactionQueueSize.targetAverageValue must be a positive number
+
+  - it: should reject an empty merge target
+    template: brainstore-writer-hpa.yaml
+    set:
+      brainstore.writer.autoscaling.enabled: true
+      brainstore.writer.autoscaling.mergeLoopSegments.targetAverageValue: ""
+    asserts:
+      - failedTemplate:
+          errorMessage: brainstore.writer.autoscaling.mergeLoopSegments.targetAverageValue must be a positive number
+
+  - it: should reject a negative utilization threshold
+    template: brainstore-writer-hpa.yaml
+    set:
+      brainstore.writer.autoscaling.enabled: true
+      brainstore.writer.autoscaling.indexingPermitsUtilization.scaleDownBelow: "-0.5"
+    asserts:
+      - failedTemplate:
+          errorMessage: brainstore.writer.autoscaling.indexingPermitsUtilization.scaleDownBelow must be a positive number
+
+  - it: should reject an empty utilization threshold
+    template: brainstore-writer-hpa.yaml
+    set:
+      brainstore.writer.autoscaling.enabled: true
+      brainstore.writer.autoscaling.indexingPermitsUtilization.scaleUpAbove: ""
+    asserts:
+      - failedTemplate:
+          errorMessage: brainstore.writer.autoscaling.indexingPermitsUtilization.scaleUpAbove must be a positive number
+
+  - it: should reject a threshold with a unit suffix
+    template: brainstore-writer-hpa.yaml
+    set:
+      brainstore.writer.autoscaling.enabled: true
+      brainstore.writer.autoscaling.indexingPermitsUtilization.scaleDownBelow: 700m
+    asserts:
+      - failedTemplate:
+          errorMessage: brainstore.writer.autoscaling.indexingPermitsUtilization.scaleDownBelow must be a positive number
+
+  - it: should reject a percentage instead of a utilization ratio
+    template: brainstore-writer-hpa.yaml
+    set:
+      brainstore.writer.autoscaling.enabled: true
+      brainstore.writer.autoscaling.indexingPermitsUtilization.scaleUpAbove: 95
+    asserts:
+      - failedTemplate: &invalidUtilization
+          errorMessage: brainstore.writer.autoscaling.indexingPermitsUtilization requires 0 < scaleDownBelow < scaleUpAbove <= 1
+
+  - it: should reject a scale-down threshold equal to the scale-up threshold
+    template: brainstore-writer-hpa.yaml
+    set:
+      brainstore.writer.autoscaling.enabled: true
+      brainstore.writer.autoscaling.indexingPermitsUtilization.scaleUpAbove: "0.8"
+      brainstore.writer.autoscaling.indexingPermitsUtilization.scaleDownBelow: "0.8"
+    asserts:
+      - failedTemplate: *invalidUtilization
+
+  - it: should reject reversed utilization thresholds
+    template: brainstore-writer-hpa.yaml
+    set:
+      brainstore.writer.autoscaling.enabled: true
+      brainstore.writer.autoscaling.indexingPermitsUtilization.scaleUpAbove: "0.6"
+      brainstore.writer.autoscaling.indexingPermitsUtilization.scaleDownBelow: "0.7"
+    asserts:
+      - failedTemplate: *invalidUtilization
+
+  - it: should reject scale rules that are not a map
+    template: brainstore-writer-hpa.yaml
+    set:
+      brainstore.writer.autoscaling.enabled: true
+      brainstore.writer.autoscaling.behavior.scaleDown: slow
+    asserts:
+      - failedTemplate:
+          errorMessage: brainstore.writer.autoscaling.behavior.scaleDown must be a map
+
+  - it: should reject a behavior value that is not a map
+    template: brainstore-writer-hpa.yaml
+    set:
+      brainstore.writer.autoscaling.enabled: true
+      brainstore.writer.autoscaling.behavior: fast
+    asserts:
+      - failedTemplate:
+          errorMessage: brainstore.writer.autoscaling.behavior must be a map
+
+  # Image tags: only release tags carry a version that the chart can check.
+
+  - it: should reject a release tag older than the metrics endpoint
+    template: brainstore-writer-hpa.yaml
+    set:
+      brainstore.writer.autoscaling.enabled: true
+      brainstore.image.tag: v2.26.0
+    asserts:
+      - failedTemplate:
+          errorPattern: '^brainstore\.writer\.autoscaling requires brainstore image v[0-9]+\.[0-9]+\.[0-9]+ or newer\. brainstore\.image\.tag is "v2\.26\.0", which does not serve the writer autoscaling metrics\.$'
+
+  - it: should reject an old release tag without the v prefix
+    template: brainstore-writer-hpa.yaml
+    set:
+      brainstore.writer.autoscaling.enabled: true
+      brainstore.image.tag: 2.26.9
+    asserts:
+      - failedTemplate:
+          errorPattern: brainstore\.image\.tag is "2\.26\.9"
+
+  - it: should reject an old release tag pinned by digest
+    template: brainstore-writer-hpa.yaml
+    set:
+      brainstore.writer.autoscaling.enabled: true
+      brainstore.image.tag: v2.26.0@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+    asserts:
+      - failedTemplate:
+          errorPattern: brainstore\.image\.tag is "v2\.26\.0"
+
+  - it: should accept supported release tags and opaque tags
+    template: brainstore-writer-hpa.yaml
+    set:
+      brainstore.writer.autoscaling.enabled: true
+      brainstore.image.tag: "9.0.0"
+    asserts:
+      - hasDocuments:
+          count: 1
+
+  - it: should accept a newer release tag pinned by digest
+    template: brainstore-writer-hpa.yaml
+    set:
+      brainstore.writer.autoscaling.enabled: true
+      brainstore.image.tag: v9.0.1@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+    asserts:
+      - hasDocuments:
+          count: 1
+
+  - it: should accept a full commit SHA tag
+    template: brainstore-writer-hpa.yaml
+    set:
+      brainstore.writer.autoscaling.enabled: true
+      brainstore.image.tag: 9e9f14f2c0ffee1234567890abcdef1234567890
+    asserts:
+      - hasDocuments:
+          count: 1
+
+  - it: should accept a short commit SHA tag
+    template: brainstore-writer-hpa.yaml
+    set:
+      brainstore.writer.autoscaling.enabled: true
+      brainstore.image.tag: 9e9f14f
+    asserts:
+      - hasDocuments:
+          count: 1
+
+  - it: should accept an all-digit short commit SHA tag
+    template: brainstore-writer-hpa.yaml
+    set:
+      brainstore.writer.autoscaling.enabled: true
+      brainstore.image.tag: 1234567
+    asserts:
+      - hasDocuments:
+          count: 1
+
+  - it: should accept a pre-release tag
+    template: brainstore-writer-hpa.yaml
+    set:
+      brainstore.writer.autoscaling.enabled: true
+      brainstore.image.tag: v2.25.0-rc.1
+    asserts:
+      - hasDocuments:
+          count: 1
+
+  - it: should accept a custom tag
+    template: brainstore-writer-hpa.yaml
+    set:
+      brainstore.writer.autoscaling.enabled: true
+      brainstore.image.tag: latest
+    asserts:
+      - hasDocuments:
+          count: 1
