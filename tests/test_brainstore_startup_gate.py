@@ -376,6 +376,63 @@ class RolloutTests(unittest.TestCase):
                 self.assertIsNone(self.check(current, pods, target(replicas=replicas)))
         self.assertIsNotNone(self.check(expected=target(replicas=0)))
 
+    def test_autoscaled_target_follows_the_live_replica_count(self):
+        # The HPA moved the writers from the rendered floor of 2 to 4, then to 3.
+        expected = target(replicas=2)
+        expected["autoscaled"] = True
+        for replicas in (2, 3, 4):
+            with self.subTest(replicas=replicas):
+                current = deployment(replicas=replicas)
+                pods = [pod(uid=str(index)) for index in range(replicas)]
+                self.assertIsNone(self.check(current, pods, expected))
+                # The same Deployment fails a fixed expectation of 2 unless it is at 2.
+                if replicas != 2:
+                    self.assertIsNotNone(self.check(current, pods, target(replicas=2)))
+
+    def test_autoscaled_target_still_waits_for_the_scale_event_to_finish(self):
+        expected = target(replicas=2)
+        expected["autoscaled"] = True
+        # Scale-up: the spec says 4, but only 2 Pods are Ready.
+        scaling_up = deployment(replicas=4)
+        scaling_up["status"].update(readyReplicas=2, availableReplicas=2)
+        self.assertIsNotNone(self.check(
+            scaling_up,
+            [pod(uid="0"), pod(uid="1"), pod(uid="2", is_ready=False), pod(uid="3", is_ready=False)],
+            expected,
+        ))
+        # Scale-down: the spec says 2, but a removed Pod is still terminating.
+        self.assertIsNotNone(self.check(
+            deployment(replicas=2),
+            [pod(uid="0"), pod(uid="1"),
+             pod(uid="2", is_ready=False, deletionTimestamp="2026-12-04T12:00:00Z")],
+            expected,
+        ))
+
+    def test_autoscaled_target_waits_below_its_floor_and_on_bad_counts(self):
+        expected = target(replicas=2)
+        expected["autoscaled"] = True
+        # A sync without replicas (helm template, Argo CD) leaves 1 until the HPA acts.
+        missing = deployment(replicas=1)
+        del missing["spec"]["replicas"]
+        self.assertIsNotNone(self.check(missing, [pod()], expected))
+        self.assertIsNotNone(self.check(deployment(replicas=1), [pod()], expected))
+        for value in (None, True, "3", 3.0):
+            with self.subTest(value=value):
+                current = deployment(replicas=3)
+                current["spec"]["replicas"] = value
+                self.assertIsNotNone(self.check(
+                    current, [pod(uid=str(index)) for index in range(3)], expected))
+        # A floor of 0 still requires at least one writer.
+        floor_zero = target(replicas=0)
+        floor_zero["autoscaled"] = True
+        self.assertIsNotNone(self.check(deployment(replicas=0), [], floor_zero))
+
+    def test_autoscaled_false_keeps_the_exact_count(self):
+        expected = target(replicas=2)
+        expected["autoscaled"] = False
+        self.assertIsNotNone(self.check(
+            deployment(replicas=3), [pod(uid=str(index)) for index in range(3)], expected))
+
     def test_expected_min_ready_seconds_blocks_stale_healthy_deployment(self):
         self.assertIsNotNone(self.check(expected=target(min_ready=60)))
         self.assertIsNone(self.check(deployment(min_ready=60), [pod()], target(min_ready=60)))
@@ -571,6 +628,24 @@ class OrderingConfigTests(unittest.TestCase):
                     self.load(ordering(current))
         self.assertEqual(self.load(ordering(target(replicas=0, min_ready=0)))["targets"],
                          [target(replicas=0, min_ready=0)])
+
+
+class AutoscaledConfigTests(unittest.TestCase):
+    def load(self, resource):
+        client = Mock(namespace="workload")
+        client.get.return_value = resource
+        return gate.load_ordering_config(client, "ordering", 10)
+
+    def test_autoscaled_flag_must_be_a_boolean(self):
+        for value in (None, 1, 0, "true", [], {}):
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                current = target()
+                current["autoscaled"] = value
+                self.load(ordering(current))
+        for value in (True, False):
+            current = target()
+            current["autoscaled"] = value
+            self.assertEqual(self.load(ordering(current))["targets"], [current])
 
 
 class FakeClock:

@@ -293,11 +293,11 @@ Brainstore writers can autoscale on GKE with a Horizontal Pod Autoscaler (HPA) a
 
 | Gauge | Default |
 | --- | --- |
-| `brainstore_indexing_permits_utilization` | Add writers above 0.95. Remove writers below 0.7. |
+| `brainstore_indexing_permits_utilization` | Add writers above 0.95. Remove a writer below 0.7, if the remaining writers stay below 0.825. |
 | `brainstore_backfill_compaction_queue_size` | Target of 15 queued compactions for each writer |
 | `brainstore_backfill_merge_loop_segments` | Target of 400 segments |
 
-Permit utilization is the main signal. The queue and merge gauges catch backlogs that utilization does not show. The HPA adds writers quickly and removes them slowly, one writer at most every 15 minutes. During a large backlog, the writers can grow to `maxReplicas`. Set `maxReplicas` to the highest writer count that you accept.
+Permit utilization is the main signal. The queue and merge gauges catch backlogs that utilization does not show. Small pools need a lower utilization before they remove a writer. For example, 2 writers scale down only below about 0.41. The HPA adds writers quickly and removes them slowly, one writer at most every 15 minutes. During a large backlog, the writers can grow to `maxReplicas`. Set `maxReplicas` to the highest writer count that you accept.
 
 This feature uses the same **Preview (Pre-GA)** GKE feature as API autoscaling, with the same cluster prerequisites. It also requires Kubernetes 1.35 or later and Brainstore `vX.Y.Z` or later.
 
@@ -309,7 +309,7 @@ Enable it in your values:
 brainstore:
   writer:
     autoscaling:
-      enabled: trueOk,
+      enabled: true
       minReplicas: 2
       maxReplicas: 10
 ```
@@ -324,6 +324,8 @@ To move from a fixed writer count to autoscaling:
 4. Run `kubectl get hpa brainstore-writer`. Make sure that the metric values are not `<unknown>`.
 
 If you use Argo CD or another tool that runs `helm template`, the first sync briefly sets the writers to 1 pod. Then the HPA restores `minReplicas`.
+
+Do not use `helm rollback` while writer autoscaling is enabled. A rollback restores the writer count saved in that revision, and it can stop several writers at once. Instead, run `helm upgrade` with the earlier chart version and values. An upgrade keeps the current writer count.
 
 To turn off autoscaling, set `enabled: false`. The chart deletes the HPA and the `AutoscalingMetric`, and it sets the Deployment to `brainstore.writer.replicas`.
 

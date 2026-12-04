@@ -161,18 +161,18 @@ tests:
                     type: AverageValue
                     averageValue: "825m"
             behavior: &defaultBehavior
-              scaleUp:
+              scaleUp: &defaultScaleUp
                 stabilizationWindowSeconds: 180
                 selectPolicy: Max
                 tolerance: 152m
-                policies:
+                policies: &defaultScaleUpPolicies
                   - type: Percent
                     value: 25
                     periodSeconds: 60
                   - type: Pods
                     value: 1
                     periodSeconds: 60
-              scaleDown:
+              scaleDown: &defaultScaleDown
                 stabilizationWindowSeconds: 1800
                 selectPolicy: Min
                 tolerance: 152m
@@ -507,6 +507,74 @@ tests:
       - equal:
           path: spec.maxReplicas
           value: 4
+
+  - it: should keep default policies when reused values override one scale-down field
+    template: brainstore-writer-hpa.yaml
+    values:
+      - __fixtures__/reuse-brainstore-writer-autoscaling-values.yaml
+    set:
+      brainstore.writer.autoscaling.enabled: true
+      brainstore.writer.autoscaling.behavior.scaleDown.stabilizationWindowSeconds: 600
+    asserts:
+      - equal:
+          path: spec.behavior.scaleDown
+          value:
+            stabilizationWindowSeconds: 600
+            selectPolicy: Min
+            policies:
+              - type: Pods
+                value: 1
+                periodSeconds: 900
+            tolerance: 152m
+      - equal:
+          path: spec.behavior.scaleUp
+          value: *defaultScaleUp
+
+  - it: should keep default policies when reused values override only a tolerance
+    template: brainstore-writer-hpa.yaml
+    values:
+      - __fixtures__/reuse-brainstore-writer-autoscaling-values.yaml
+    set:
+      brainstore.writer.autoscaling.enabled: true
+      brainstore.writer.autoscaling.behavior.scaleUp.tolerance: 100m
+    asserts:
+      - equal:
+          path: spec.behavior.scaleUp.tolerance
+          value: 100m
+      - equal:
+          path: spec.behavior.scaleUp.policies
+          value: *defaultScaleUpPolicies
+      - equal:
+          path: spec.behavior.scaleDown
+          value: *defaultScaleDown
+
+  - it: should replace the default policy list and keep a zero window on reused values
+    template: brainstore-writer-hpa.yaml
+    values:
+      - __fixtures__/reuse-brainstore-writer-autoscaling-values.yaml
+    set:
+      brainstore.writer.autoscaling.enabled: true
+      brainstore.writer.autoscaling.behavior:
+        scaleUp:
+          stabilizationWindowSeconds: 0
+          policies:
+            - type: Pods
+              value: 2
+              periodSeconds: 120
+    asserts:
+      - equal:
+          path: spec.behavior.scaleUp
+          value:
+            stabilizationWindowSeconds: 0
+            selectPolicy: Max
+            policies:
+              - type: Pods
+                value: 2
+                periodSeconds: 120
+            tolerance: 152m
+      - equal:
+          path: spec.behavior.scaleDown
+          value: *defaultScaleDown
 
   - it: should default individual null settings while autoscaling is enabled
     set:

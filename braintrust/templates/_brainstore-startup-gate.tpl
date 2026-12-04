@@ -50,13 +50,22 @@ changes must not restart otherwise unchanged applications. */}}
 {{- if not (kindIs "invalid" $deployment.spec.replicas) -}}
 {{- $replicas = int $deployment.spec.replicas -}}
 {{- end -}}
-{{- $targets = append $targets (dict
+{{- $target := dict
   "deployment" $deployment.metadata.name
   "container" (printf "brainstore-%s" $role)
   "template" (index $deployment.spec.template.metadata.annotations "braintrust.dev/pod-template")
   "replicas" $replicas
   "minReadySeconds" (int $deployment.spec.minReadySeconds)
-) -}}
+-}}
+{{- /* The HPA owns an autoscaled count. Store the floor; the gate reads the live count. */ -}}
+{{- if eq $role "writer" -}}
+{{- $autoscaling := include "braintrust.brainstoreWriter.autoscaling" $ | fromYaml -}}
+{{- if $autoscaling.enabled -}}
+{{- $_ := set $target "replicas" (int $autoscaling.minReplicas) -}}
+{{- $_ := set $target "autoscaled" true -}}
+{{- end -}}
+{{- end -}}
+{{- $targets = append $targets $target -}}
 {{- end -}}
 {{- end -}}
 {{- toJson $targets -}}

@@ -325,10 +325,35 @@ the defaults above. When enabled, the settings and prerequisites are validated.
 {{- $provided := (.Values.brainstore.writer | default dict).autoscaling | default dict -}}
 {{- $config := dict -}}
 {{- /* index, not get: get returns "" for a missing key, which hides the default. */ -}}
-{{- range $key := list "enabled" "minReplicas" "maxReplicas" "metricsPath" "behavior" -}}
+{{- range $key := list "enabled" "minReplicas" "maxReplicas" "metricsPath" -}}
 {{- $value := index $provided $key -}}
 {{- $_ := set $config $key (ternary (index $defaults $key) $value (kindIs "invalid" $value)) -}}
 {{- end -}}
+{{- /*
+Merge behavior over the defaults, one direction and one field at a time.
+--reuse-values from an older chart has no default behavior, so a partial
+override must not drop the default policies. A policies list replaces the
+default list. Not mergeOverwrite: it skips zero values such as 0 seconds.
+*/ -}}
+{{- $behavior := deepCopy $defaults.behavior -}}
+{{- $providedBehavior := index $provided "behavior" -}}
+{{- if kindIs "map" $providedBehavior -}}
+{{- range $direction, $rules := $providedBehavior -}}
+{{- $defaultRules := index $behavior $direction -}}
+{{- if and (kindIs "map" $rules) (kindIs "map" $defaultRules) -}}
+{{- range $field, $value := $rules -}}
+{{- if not (kindIs "invalid" $value) -}}
+{{- $_ := set $defaultRules $field $value -}}
+{{- end -}}
+{{- end -}}
+{{- else if not (kindIs "invalid" $rules) -}}
+{{- $_ := set $behavior $direction $rules -}}
+{{- end -}}
+{{- end -}}
+{{- else if not (kindIs "invalid" $providedBehavior) -}}
+{{- $behavior = $providedBehavior -}}
+{{- end -}}
+{{- $_ := set $config "behavior" $behavior -}}
 {{- range $metric, $keys := dict "compactionQueueSize" (list "targetAverageValue") "mergeLoopSegments" (list "targetAverageValue") "indexingPermitsUtilization" (list "scaleUpAbove" "scaleDownBelow") -}}
 {{- $section := index $provided $metric | default dict -}}
 {{- if not (kindIs "map" $section) -}}

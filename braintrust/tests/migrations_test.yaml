@@ -639,3 +639,70 @@ tests:
       - contains:
           path: spec.template.spec.initContainers[1].env
           content: {name: BRAINSTORE_MINIMUM_VERSION, value: "2.15.0"}
+
+  # Writer autoscaling: the HPA owns the writer count, so the ordering
+  # ConfigMap stores the floor and marks the writer as autoscaled.
+
+  - it: stores the autoscaling floor for writers that the HPA owns
+    template: migration-gate.yaml
+    documentIndex: 0
+    values: &writerAutoscalingValues
+      - __fixtures__/base-values.yaml
+      - __fixtures__/google-values.yaml
+    capabilities: &writerAutoscalingCapabilities
+      apiVersions:
+        - autoscaling.gke.io/v1beta1
+    kubernetesProvider:
+      scheme:
+        apps/v1/Deployment:
+          gvr:
+            group: apps
+            version: v1
+            resource: deployments
+          namespaced: true
+      objects:
+        - apiVersion: apps/v1
+          kind: Deployment
+          metadata:
+            name: brainstore-writer
+            namespace: workload
+          spec:
+            replicas: 5.0
+    set: &writerAutoscalingSet
+      # Same major as the API image. Above any 2.x autoscaling floor.
+      brainstore.image.tag: v2.99.0
+      api.image.tag: v2.99.0
+      brainstore.writer.autoscaling.enabled: true
+      brainstore.writer.autoscaling.minReplicas: 3
+    asserts:
+      # The live count (5) is not stored. HPA changes must not change the ConfigMap.
+      - matchRegex:
+          path: data["ordering.json"]
+          pattern: '\{"autoscaled":true,"container":"brainstore-writer","deployment":"brainstore-writer","minReadySeconds":0,"replicas":3,'
+      - notMatchRegex:
+          path: data["ordering.json"]
+          pattern: '"container":"brainstore-(reader|fastreader|automationwriter)"[^}]*"autoscaled"|"autoscaled":true,"container":"brainstore-(reader|fastreader|automationwriter)"'
+
+  - it: stores the autoscaling floor when Helm cannot read the cluster
+    template: migration-gate.yaml
+    documentIndex: 0
+    values: *writerAutoscalingValues
+    capabilities: *writerAutoscalingCapabilities
+    set: *writerAutoscalingSet
+    asserts:
+      - matchRegex:
+          path: data["ordering.json"]
+          pattern: '"autoscaled":true,"container":"brainstore-writer","deployment":"brainstore-writer","minReadySeconds":0,"replicas":3,'
+
+  - it: keeps the exact writer count when writer autoscaling is disabled
+    template: migration-gate.yaml
+    documentIndex: 0
+    set:
+      brainstore.writer.replicas: 4
+    asserts:
+      - notMatchRegex:
+          path: data["ordering.json"]
+          pattern: '"autoscaled"'
+      - matchRegex:
+          path: data["ordering.json"]
+          pattern: '"container":"brainstore-writer","deployment":"brainstore-writer","minReadySeconds":0,"replicas":4,'

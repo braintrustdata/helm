@@ -105,7 +105,14 @@ def check_deployment(deployment, pods, target, minimum):
             or type(observed) is not int or observed < generation):
         return f"{name}: controller has not observed the desired generation"
     desired = target["replicas"]
-    if type(spec.get("replicas", 1)) is not int or spec.get("replicas", 1) != desired:
+    if target.get("autoscaled") is True:
+        # An HPA owns this count. The stored value is its floor; follow the live
+        # desired count, and require that rollout to finish like a fixed count.
+        live_replicas = spec.get("replicas", 1)
+        if type(live_replicas) is not int or live_replicas < max(desired, 1):
+            return f"{name}: waiting for at least {max(desired, 1)} autoscaled replicas in the Deployment spec"
+        desired = live_replicas
+    elif type(spec.get("replicas", 1)) is not int or spec.get("replicas", 1) != desired:
         return f"{name}: waiting for the expected {desired} replicas in the Deployment spec"
     min_ready = target["minReadySeconds"]
     if (type(spec.get("minReadySeconds", 0)) is not int
@@ -249,6 +256,8 @@ def load_ordering_config(client, name, deadline):
         for field in ("replicas", "minReadySeconds"):
             if type(target.get(field)) is not int or target[field] < 0:
                 raise ValueError(f"ordering target requires nonnegative integer {field}")
+        if "autoscaled" in target and type(target["autoscaled"]) is not bool:
+            raise ValueError("ordering target autoscaled must be a boolean")
     return config
 
 
