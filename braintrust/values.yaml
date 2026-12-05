@@ -429,6 +429,9 @@ aiGateway:
     limits:
       cpu: "2"
       memory: "4Gi"
+  # Container securityContext. Empty renders nothing. The default process reads
+  # its model catalog from the image and does not write to disk.
+  securityContext: {}
   livenessProbe:
     httpGet:
       path: /health
