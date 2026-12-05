@@ -443,7 +443,7 @@ tests:
           path: data.SKIP_PG_FOR_BRAINSTORE_OBJECTS
           value: "include:project_logs:abc123"
 
-  - it: should not include GATEWAY_URL when aiGateway useGateway is false
+  - it: should not include GATEWAY_URL when the chart default leaves routing off
     values:
       - __fixtures__/base-values.yaml
     release:
