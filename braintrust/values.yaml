@@ -377,11 +377,11 @@ loopRuntime:
   extraContainers: []
   extraVolumes: []
 
-# AI Gateway configuration (optional)
-# Deploys the Braintrust AI gateway service for LLM proxying and completions caching.
-# Recommended rollout: enabled=true first, wait for gateway pods to be ready, then useGateway=true.
+# AI Gateway. The chart deploys it and leaves API routing on the legacy proxy.
+# Set useGateway after the gateway pods are Ready. That sets GATEWAY_URL.
+# helm upgrade --reuse-values keeps enabled: false from a chart that defaulted it off.
 aiGateway:
-  enabled: false
+  enabled: true
   # Sets GATEWAY_URL on the API to route requests through the AI Gateway. Requires enabled=true.
   useGateway: false
   name: "braintrust-ai-gateway"
@@ -429,6 +429,9 @@ aiGateway:
     limits:
       cpu: "2"
       memory: "4Gi"
+  # Container securityContext. Empty renders nothing. The default process reads
+  # its model catalog from the image and does not write to disk.
+  securityContext: {}
   livenessProbe:
     httpGet:
       path: /health

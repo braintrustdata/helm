@@ -443,7 +443,7 @@ tests:
           path: data.SKIP_PG_FOR_BRAINSTORE_OBJECTS
           value: "include:project_logs:abc123"
 
-  - it: should not include GATEWAY_URL when aiGateway useGateway is false
+  - it: should not include GATEWAY_URL when the chart default leaves routing off
     values:
       - __fixtures__/base-values.yaml
     release:
@@ -463,6 +463,18 @@ tests:
     asserts:
       - isNull:
           path: data.GATEWAY_URL
+
+  - it: rejects useGateway when the chart does not deploy the Gateway
+    values:
+      - __fixtures__/base-values.yaml
+    set:
+      aiGateway.enabled: false
+      aiGateway.useGateway: true
+    release:
+      namespace: "braintrust"
+    asserts:
+      - failedTemplate:
+          errorMessage: "aiGateway.useGateway requires aiGateway.enabled. GATEWAY_URL points at the Gateway Service this chart creates."
 
   - it: should set GATEWAY_URL when aiGateway useGateway is true
     values:

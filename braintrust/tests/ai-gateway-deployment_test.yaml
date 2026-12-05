@@ -7,11 +7,51 @@ tests:
     template: ai-gateway-deployment.yaml
     values:
       - __fixtures__/base-values.yaml
+    set:
+      aiGateway.enabled: false
     release:
       namespace: "braintrust"
     asserts:
       - hasDocuments:
           count: 0
+
+  - it: renders the gateway by default without routing
+    template: ai-gateway-deployment.yaml
+    values:
+      - __fixtures__/base-values.yaml
+    release:
+      namespace: "braintrust"
+    asserts:
+      - isKind:
+          of: Deployment
+      - equal:
+          path: metadata.name
+          value: braintrust-ai-gateway
+      - notExists:
+          path: spec.replicas
+      - notExists:
+          path: spec.template.spec.containers[0].securityContext
+
+  - it: renders a container securityContext when set
+    template: ai-gateway-deployment.yaml
+    values:
+      - __fixtures__/base-values.yaml
+    set:
+      aiGateway.securityContext.readOnlyRootFilesystem: true
+      aiGateway.securityContext.allowPrivilegeEscalation: false
+      aiGateway.securityContext.capabilities.drop[0]: ALL
+    release:
+      namespace: "braintrust"
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].securityContext.readOnlyRootFilesystem
+          value: true
+      - equal:
+          path: spec.template.spec.containers[0].securityContext.allowPrivilegeEscalation
+          value: false
+      - equal:
+          path: spec.template.spec.containers[0].securityContext.capabilities.drop[0]
+          value: ALL
 
   - it: should render ai-gateway deployment when enabled
     template: ai-gateway-deployment.yaml

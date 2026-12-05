@@ -5,6 +5,8 @@ tests:
   - it: should not render when ai-gateway is disabled
     values:
       - __fixtures__/base-values.yaml
+    set:
+      aiGateway.enabled: false
     release:
       namespace: "braintrust"
     asserts:
