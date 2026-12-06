@@ -12,7 +12,7 @@ kind: VirtualService
 metadata:
   name: {{ .Values.virtualService.name | default (printf "%s-vs" .Values.api.name) }}
   namespace: {{ include "braintrust.namespace" . }}
-  {{- with (merge .Values.global.labels .Values.virtualService.labels) }}
+  {{- with (merge (deepCopy (.Values.virtualService.labels | default dict)) .Values.global.labels) }}
   labels:
     {{- toYaml . | nindent 4 }}
   {{- end }}
