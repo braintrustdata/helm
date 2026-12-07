@@ -26,6 +26,74 @@ tests:
       - equalRaw:
           value: ""
         template: templates/NOTES.txt
+  - it: stays silent when the Gateway URL is supplied by a secret
+    set:
+      api.extraEnvVars:
+        - name: GATEWAY_URL
+          valueFrom:
+            secretKeyRef:
+              name: custom-gateway
+              key: url
+    asserts:
+      - equalRaw:
+          value: ""
+        template: templates/NOTES.txt
+  - it: stays silent when every isolated pool keeps a Gateway URL
+    set:
+      api.workloadIsolation.enabled: true
+      api.extraEnvVars:
+        - name: GATEWAY_URL
+          value: "https://gateway.example.com"
+      api.workloadIsolation.ingest.extraEnvVars:
+        - name: GATEWAY_URL
+          value: "https://ingest.example.com"
+      api.workloadIsolation.background.extraEnvVars:
+        - name: GATEWAY_URL
+          valueFrom:
+            secretKeyRef:
+              name: custom-gateway
+              key: url
+    asserts:
+      - equalRaw:
+          value: ""
+        template: templates/NOTES.txt
+  - it: rejects a secret Gateway URL when routing is off
+    set:
+      aiGateway.enabled: true
+      aiGateway.useGateway: false
+      api.extraEnvVars:
+        - name: GATEWAY_URL
+          valueFrom:
+            secretKeyRef:
+              name: custom-gateway
+              key: url
+    asserts:
+      - failedTemplate:
+          errorMessage: "This chart requires the Braintrust Gateway. Set aiGateway.enabled and aiGateway.useGateway to true. On the previous chart, deploy the Gateway, wait until its pods are Ready, then set useGateway before this upgrade."
+        template: templates/ai-gateway-require.yaml
+  - it: rejects enabled false
+    set:
+      aiGateway.enabled: false
+      aiGateway.useGateway: true
+    asserts:
+      - failedTemplate:
+          errorMessage: "This chart requires the Braintrust Gateway. Set aiGateway.enabled and aiGateway.useGateway to true. On the previous chart, deploy the Gateway, wait until its pods are Ready, then set useGateway before this upgrade."
+        template: templates/ai-gateway-require.yaml
+  - it: rejects an empty Gateway URL on one isolated pool
+    set:
+      aiGateway.enabled: true
+      aiGateway.useGateway: true
+      api.workloadIsolation.enabled: true
+      api.extraEnvVars:
+        - name: GATEWAY_URL
+          value: "https://gateway.example.com"
+      api.workloadIsolation.background.extraEnvVars:
+        - name: GATEWAY_URL
+          value: ""
+    asserts:
+      - failedTemplate:
+          errorMessage: "This chart requires the Braintrust Gateway. An API pool sets GATEWAY_URL empty, which leaves that pool on the legacy proxy."
+        template: templates/ai-gateway-require.yaml
   - it: rejects useGateway false
     set:
       aiGateway.enabled: true
