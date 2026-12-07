@@ -112,9 +112,6 @@ data:
   BRAINSTORE_WAL_USE_EFFICIENT_FORMAT: "true"
   {{- end }}
   {{- $aiGateway := .Values.aiGateway | default dict -}}
-  {{- if and $aiGateway.useGateway (not $aiGateway.enabled) }}
-  {{- fail "aiGateway.useGateway requires aiGateway.enabled. GATEWAY_URL points at the Gateway Service this chart creates." }}
-  {{- end }}
   {{- if $aiGateway.useGateway }}
   GATEWAY_URL: {{ include "braintrust.aiGatewayInternalUrl" . | quote }}
   {{- end }}

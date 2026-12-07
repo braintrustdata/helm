@@ -15,7 +15,7 @@ tests:
       - hasDocuments:
           count: 0
 
-  - it: renders the gateway by default without routing
+  - it: renders the gateway by default
     template: ai-gateway-deployment.yaml
     values:
       - __fixtures__/base-values.yaml

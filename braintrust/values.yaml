@@ -377,13 +377,13 @@ loopRuntime:
   extraContainers: []
   extraVolumes: []
 
-# AI Gateway. The chart deploys it and leaves API routing on the legacy proxy.
-# Set useGateway after the gateway pods are Ready. That sets GATEWAY_URL.
-# helm upgrade --reuse-values keeps enabled: false from a chart that defaulted it off.
+# AI Gateway. This chart requires both flags. On the previous chart, set
+# enabled and wait until the pods are Ready before setting useGateway.
+# helm upgrade --reuse-values keeps a stored false, and this chart rejects it.
 aiGateway:
   enabled: true
-  # Sets GATEWAY_URL on the API to route requests through the AI Gateway. Requires enabled=true.
-  useGateway: false
+  # Sets GATEWAY_URL on the API to route requests through the AI Gateway.
+  useGateway: true
   name: "braintrust-ai-gateway"
   labels: {}
   podLabels: {}

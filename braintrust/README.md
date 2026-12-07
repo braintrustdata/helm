@@ -289,9 +289,16 @@ When enabled for a pool, that pool's `replicas` setting is ignored and the HPA c
 
 ## AI Gateway
 
-The chart deploys the AI Gateway and leaves API routing on the legacy proxy. `aiGateway.useGateway` stays `false`, so this does not set `GATEWAY_URL`. After the gateway pods are Ready, set `aiGateway.useGateway: true` in a later upgrade. Turning routing on in the same upgrade that first creates the pods fails API requests until those pods are Ready.
+> **WARNING: This chart requires the Braintrust Gateway.** `aiGateway.enabled` and `aiGateway.useGateway` must both be true. The chart will not install if either is false, including values kept by `helm upgrade --reuse-values`.
 
-Each pod requests 2 CPU and 4Gi. The default is 2 replicas, and autoscaling can raise that to 6. `helm upgrade --reuse-values` from a chart that defaulted `aiGateway.enabled` to `false` keeps that `false`. Set `aiGateway.enabled: true` on that upgrade to deploy it.
+Before upgrading from a chart that left the Gateway off, do both steps on that chart:
+
+1. Set `aiGateway.enabled: true` and run `helm upgrade`. Wait until the Gateway pods are Ready.
+2. Set `aiGateway.useGateway: true` and run `helm upgrade` again.
+
+Setting `useGateway` in the same upgrade that first creates the Gateway pods fails API requests until those pods are Ready. An API pool that sets `GATEWAY_URL` empty is rejected, because that pool would stay on the legacy proxy. This requirement ships in a major chart release. The release workflow sets the chart version. The GitHub release notes include this warning.
+
+Each pod requests 2 CPU and 4Gi. The default is 2 replicas, and autoscaling can raise that to 6.
 
 ## AI Gateway Autoscaling
 
