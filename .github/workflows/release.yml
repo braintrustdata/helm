@@ -44,6 +44,12 @@ jobs:
         with:
           token: ${{ steps.bot-token.outputs.token }}
 
+      - name: Set up Helm release tooling
+        run: |
+          python3 -m venv "$RUNNER_TEMP/helm-release"
+          "$RUNNER_TEMP/helm-release/bin/python" -m pip install 'PyYAML==6.0.2'
+          cp lock_versions "$RUNNER_TEMP/helm-release/lock_versions"
+
       - name: Configure Git
         run: |
           git config --global user.name "Braintrust Bot"
@@ -159,15 +165,16 @@ jobs:
           # Create the release branch from the chosen starting point
           git checkout -b release/$CHART_VERSION $START_POINT
 
-          # Apply services version lock if provided
-          if [ "$SERVICES_VERSION" != "" ]; then
-            ./lock_versions $SERVICES_VERSION
-            git add .
-            if ! git diff --staged --quiet; then
-              git commit -m "Update Braintrust Services versions to $SERVICES_VERSION"
-            else
-              echo "No changes to commit for services version update"
-            fi
+          # Refresh the worker bundle even when retaining the current image tags.
+          release_python="$RUNNER_TEMP/helm-release/bin/python"
+          if [ -n "$SERVICES_VERSION" ]; then
+            "$release_python" "$RUNNER_TEMP/helm-release/lock_versions" "$SERVICES_VERSION"
+          else
+            "$release_python" "$RUNNER_TEMP/helm-release/lock_versions" --current
+          fi
+          git add braintrust/values.yaml
+          if ! git diff --staged --quiet; then
+            git commit -m "Update Braintrust Services release artifacts"
           fi
 
           # Update Chart version
