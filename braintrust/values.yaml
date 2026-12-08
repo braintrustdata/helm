@@ -311,6 +311,7 @@ loopRuntime:
     pullPolicy: IfNotPresent
   # Separate worker chart, pinned with this release for the Terraform installer.
   sandboxServiceChart: "https://braintrust-cf-us-east-1.s3.amazonaws.com/sandbox-service/a7357c8608ae8cc4fcce96af000393722aaa3d3633da569d6ff49f757d367c51/sandbox-service-0.1.0.tgz"
+  sandboxServiceImage: "public.ecr.aws/braintrust/sandbox-service:4ebdadcd4d47d5b741ac3e56532c06db21b63e38"
   # Requires the same GKE custom-metrics prerequisites as api.autoscaling.
   # Without the application metric, the HPA cannot perform metric-driven scaling.
   autoscaling:
