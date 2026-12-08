@@ -362,6 +362,10 @@ loopRuntime:
     clientTlsSecret: ""
     # discovery.endpoint
     dnsUrl: ""
+    # Optional worker-cluster DNS API for deleted-worker reconciliation.
+    gkeApiUrl: ""
+    # Optional Cloud KMS key for sandbox egress CA keys.
+    caKmsKey: ""
     # loop_egress.address, loop_egress.source_ranges, and loop_egress.url
     egressGateway:
       address: ""

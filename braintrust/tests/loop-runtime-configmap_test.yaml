@@ -80,6 +80,30 @@ tests:
       - isNull:
           path: data.BRAINSTORE_LOCKS_URI
 
+  - it: should omit optional recovery configuration for existing releases
+    values: *values
+    set:
+      loopRuntime.sandbox.gkeApiUrl: null
+      loopRuntime.sandbox.caKmsKey: null
+    asserts:
+      - isNull:
+          path: data.LOOP_RUNTIME_SANDBOX_GKE_API_URL
+      - isNull:
+          path: data.LOOP_SANDBOX_CA_KMS_KEY
+
+  - it: should pass optional recovery references to Loop Runtime
+    values: *values
+    set:
+      loopRuntime.sandbox.gkeApiUrl: https://worker-cluster.gke.goog
+      loopRuntime.sandbox.caKmsKey: projects/example/locations/us-central1/keyRings/loop/cryptoKeys/sandbox-ca
+    asserts:
+      - equal:
+          path: data.LOOP_RUNTIME_SANDBOX_GKE_API_URL
+          value: https://worker-cluster.gke.goog
+      - equal:
+          path: data.LOOP_SANDBOX_CA_KMS_KEY
+          value: projects/example/locations/us-central1/keyRings/loop/cryptoKeys/sandbox-ca
+
   - it: should enable runtime metrics and traces with the chart telemetry defaults
     values:
       - __fixtures__/loop-runtime-values.yaml
