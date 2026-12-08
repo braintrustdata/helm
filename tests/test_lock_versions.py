@@ -67,5 +67,10 @@ class LockVersionsTest(unittest.TestCase):
         outputs = release_outputs()
         del outputs["SandboxServiceHelmValues"]
         with patch.dict(lock_versions.__globals__, {"read_sandbox_release": lambda tag: outputs}):
-            with self.assertRaises(KeyError):
+            with self.assertRaisesRegex(ValueError, "missing Sandbox Service artifacts"):
                 lock_versions(VALUES, "v2.26.0", update_image_tags=True)
+
+    def test_a_release_without_workers_cannot_keep_a_stale_bundle(self):
+        with patch.dict(lock_versions.__globals__, {"read_sandbox_release": lambda tag: {}}):
+            with self.assertRaisesRegex(ValueError, "missing Sandbox Service artifacts"):
+                lock_versions(VALUES, "v2.0.0", update_image_tags=True)
