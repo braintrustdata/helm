@@ -43,8 +43,11 @@ data:
   BRAINSTORE_CONTROL_PLANE_TELEMETRY: {{ list .Values.global.controlPlaneTelemetry "metrics" "traces" | compact | join "," | quote }}
   NO_COLOR: "1"
   EXO_SANDBOX_SERVICE_DNS_URL: {{ $sandbox.dnsUrl | quote }}
-  {{- with $sandbox.gkeApiUrl }}
-  LOOP_RUNTIME_SANDBOX_GKE_API_URL: {{ . | quote }}
+  {{- with $sandbox.kubernetesApiUrl }}
+  LOOP_RUNTIME_SANDBOX_KUBERNETES_API_URL: {{ . | quote }}
+  {{- end }}
+  {{- with $sandbox.kubernetesAuth }}
+  LOOP_RUNTIME_SANDBOX_KUBERNETES_AUTH: {{ . | quote }}
   {{- end }}
   {{- with $sandbox.caKmsKey }}
   LOOP_SANDBOX_CA_KMS_KEY: {{ . | quote }}

@@ -48,6 +48,10 @@ tests:
       - equal:
           path: data.EXO_SANDBOX_SERVICE_DNS_URL
           value: https://workers.sandbox.internal:9400
+      - notExists:
+          path: data.LOOP_RUNTIME_SANDBOX_KUBERNETES_API_URL
+      - notExists:
+          path: data.LOOP_RUNTIME_SANDBOX_KUBERNETES_AUTH
       - equal:
           path: data.EXO_SANDBOX_VCPU_COUNT
           value: "01"
@@ -83,26 +87,45 @@ tests:
   - it: should omit optional recovery configuration for existing releases
     values: *values
     set:
-      loopRuntime.sandbox.gkeApiUrl: null
+      loopRuntime.sandbox.kubernetesApiUrl: null
+      loopRuntime.sandbox.kubernetesAuth: null
       loopRuntime.sandbox.caKmsKey: null
     asserts:
-      - isNull:
-          path: data.LOOP_RUNTIME_SANDBOX_GKE_API_URL
+      - notExists:
+          path: data.LOOP_RUNTIME_SANDBOX_KUBERNETES_API_URL
+      - notExists:
+          path: data.LOOP_RUNTIME_SANDBOX_KUBERNETES_AUTH
       - isNull:
           path: data.LOOP_SANDBOX_CA_KMS_KEY
 
   - it: should pass optional recovery references to Loop Runtime
     values: *values
     set:
-      loopRuntime.sandbox.gkeApiUrl: https://worker-cluster.gke.goog
+      loopRuntime.sandbox.kubernetesApiUrl: https://worker-cluster.gke.goog
+      loopRuntime.sandbox.kubernetesAuth: gke
       loopRuntime.sandbox.caKmsKey: projects/example/locations/us-central1/keyRings/loop/cryptoKeys/sandbox-ca
     asserts:
       - equal:
-          path: data.LOOP_RUNTIME_SANDBOX_GKE_API_URL
+          path: data.LOOP_RUNTIME_SANDBOX_KUBERNETES_API_URL
           value: https://worker-cluster.gke.goog
+      - equal:
+          path: data.LOOP_RUNTIME_SANDBOX_KUBERNETES_AUTH
+          value: gke
       - equal:
           path: data.LOOP_SANDBOX_CA_KMS_KEY
           value: projects/example/locations/us-central1/keyRings/loop/cryptoKeys/sandbox-ca
+
+  - it: should pass the shared endpoint independently of authentication
+    values: *values
+    set:
+      loopRuntime.sandbox.kubernetesApiUrl: https://kubernetes.example.com
+      loopRuntime.sandbox.kubernetesAuth: ""
+    asserts:
+      - equal:
+          path: data.LOOP_RUNTIME_SANDBOX_KUBERNETES_API_URL
+          value: https://kubernetes.example.com
+      - notExists:
+          path: data.LOOP_RUNTIME_SANDBOX_KUBERNETES_AUTH
 
   - it: should enable runtime metrics and traces with the chart telemetry defaults
     values:
