@@ -97,7 +97,7 @@ uses the same URL. To override it for Loop only, set `BRAINTRUST_APP_URL` in
 
    ```sh
    helm --kube-context <worker> upgrade --install sandbox-service \
-     https://braintrust-cf-us-east-1.s3.amazonaws.com/sandbox-service/062fbf5e1090e1f624eda6d6f9dfe7af05921e3d90a6405d330feb7866775ad2/sandbox-service-0.1.0.tgz \
+     https://braintrust-cf-us-east-1.s3.amazonaws.com/sandbox-service/a7357c8608ae8cc4fcce96af000393722aaa3d3633da569d6ff49f757d367c51/sandbox-service-0.1.0.tgz \
      --namespace braintrust-sandbox --values braintrust/examples/gke-loop-runtime/sandbox-service.yaml --wait
    ```
 
@@ -129,7 +129,7 @@ Apply the overlay using the same published worker chart and image as above:
 
 ```sh
 helm --kube-context <worker> upgrade --install sandbox-service \
-  https://braintrust-cf-us-east-1.s3.amazonaws.com/sandbox-service/062fbf5e1090e1f624eda6d6f9dfe7af05921e3d90a6405d330feb7866775ad2/sandbox-service-0.1.0.tgz \
+  https://braintrust-cf-us-east-1.s3.amazonaws.com/sandbox-service/a7357c8608ae8cc4fcce96af000393722aaa3d3633da569d6ff49f757d367c51/sandbox-service-0.1.0.tgz \
   --namespace braintrust-sandbox \
   --values braintrust/examples/gke-loop-runtime/sandbox-service.yaml \
   --values braintrust/examples/gke-loop-runtime/sandbox-service-retention.yaml --wait
