@@ -20,9 +20,8 @@ def read_sandbox_release(version_tag):
 
 
 def sandbox_artifacts(outputs):
-    if "SandboxServiceChartUrl" not in outputs and "SandboxServiceHelmValues" not in outputs:
-        # Releases before Sandbox Service have no worker bundle.
-        return None
+    if "SandboxServiceChartUrl" not in outputs or "SandboxServiceHelmValues" not in outputs:
+        raise ValueError("Services release is missing Sandbox Service artifacts")
     chart = outputs["SandboxServiceChartUrl"]["Value"]
     values = outputs["SandboxServiceHelmValues"]["Value"]["Fn::Sub"]
     if isinstance(values, list):
@@ -52,8 +51,6 @@ def lock_versions(content, version_tag, *, update_image_tags):
         return content
 
     artifacts = sandbox_artifacts(read_sandbox_release(version_tag))
-    if artifacts is None:
-        return content
 
     if not re.search(r"(?m)^  sandboxServiceImage:", loop_values):
         loop_values = loop_values.replace("  sandboxServiceChart:", '  sandboxServiceImage: ""\n  sandboxServiceChart:', 1)

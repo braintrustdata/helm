@@ -66,8 +66,8 @@ gke_isolated_workers = {
 `<...>` values below come from `terraform output gke_isolated_workers` and
 `terraform output loop_runtime_service_account`.
 
-Select one published primary Helm chart version below. Its release values carry
-the compatible worker chart, worker image, and guest image. Explicit values after
+Select a published primary Helm chart that includes `loopRuntime.sandboxServiceImage`.
+Its release values carry the compatible worker chart, worker image, and guest image. Explicit values after
 `--reset-then-reuse-values` replace retained settings.
 The API must report `ff_version` 82 or newer, and the Rust gateway must support
 `x-bt-provider-model-map`.
@@ -99,7 +99,8 @@ uses the same URL. To override it for Loop only, set `BRAINTRUST_APP_URL` in
    worker_chart_sha256="${worker_chart_path##*/}"
    yq -e '.image = load("primary-defaults.yaml").loopRuntime.sandboxServiceImage |
      .prewarmTemplates[0].image = load("primary-defaults.yaml").loopRuntime.sandbox.image |
-     select(.image != null and .image != "")' \
+     select(.image != null and .image != "" and
+       .prewarmTemplates[0].image != null and .prewarmTemplates[0].image != "")' \
      braintrust/examples/gke-loop-runtime/sandbox-service.yaml > sandbox-worker-values.yaml
 
    curl -fsSL "$worker_chart_url" -o "$worker_chart" &&
