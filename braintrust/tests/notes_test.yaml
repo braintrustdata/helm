@@ -1,6 +1,5 @@
 suite: test gateway requirement
 templates:
-  - templates/NOTES.txt
   - templates/api-configmap.yaml
   - templates/ai-gateway-require.yaml
 values:
@@ -10,9 +9,9 @@ tests:
     release:
       namespace: braintrust
     asserts:
-      - equalRaw:
-          value: ""
-        template: templates/NOTES.txt
+      - hasDocuments:
+          count: 0
+        template: templates/ai-gateway-require.yaml
       - equal:
           path: data.GATEWAY_URL
           value: "http://braintrust-ai-gateway.braintrust:8080"
@@ -23,9 +22,9 @@ tests:
         - name: GATEWAY_URL
           value: "https://gateway.example.com"
     asserts:
-      - equalRaw:
-          value: ""
-        template: templates/NOTES.txt
+      - hasDocuments:
+          count: 0
+        template: templates/ai-gateway-require.yaml
   - it: stays silent when the Gateway URL is supplied by a secret
     set:
       api.extraEnvVars:
@@ -35,9 +34,9 @@ tests:
               name: custom-gateway
               key: url
     asserts:
-      - equalRaw:
-          value: ""
-        template: templates/NOTES.txt
+      - hasDocuments:
+          count: 0
+        template: templates/ai-gateway-require.yaml
   - it: stays silent when every isolated pool keeps a Gateway URL
     set:
       api.workloadIsolation.enabled: true
@@ -54,9 +53,9 @@ tests:
               name: custom-gateway
               key: url
     asserts:
-      - equalRaw:
-          value: ""
-        template: templates/NOTES.txt
+      - hasDocuments:
+          count: 0
+        template: templates/ai-gateway-require.yaml
   - it: rejects a secret Gateway URL when routing is off
     set:
       aiGateway.enabled: true
