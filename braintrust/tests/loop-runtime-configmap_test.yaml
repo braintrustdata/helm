@@ -251,13 +251,47 @@ tests:
       - failedTemplate:
           errorMessage: "loopRuntime.serviceAccount.azureClientId is required"
 
-  - it: should require each Azure Key Vault TLS secret name
+  - it: should require loopRuntime.sandbox.azureKeyVaultTls.clientCertSecretName
+    values: *azure-values
+    set:
+      loopRuntime.sandbox.azureKeyVaultTls.clientCertSecretName: ""
+    asserts:
+      - failedTemplate:
+          errorMessage: "loopRuntime.sandbox.azureKeyVaultTls.clientCertSecretName is required"
+
+  - it: should require loopRuntime.sandbox.azureKeyVaultTls.clientKeySecretName
+    values: *azure-values
+    set:
+      loopRuntime.sandbox.azureKeyVaultTls.clientKeySecretName: ""
+    asserts:
+      - failedTemplate:
+          errorMessage: "loopRuntime.sandbox.azureKeyVaultTls.clientKeySecretName is required"
+
+  - it: should require loopRuntime.sandbox.azureKeyVaultTls.serverCaSecretName
     values: *azure-values
     set:
       loopRuntime.sandbox.azureKeyVaultTls.serverCaSecretName: ""
     asserts:
       - failedTemplate:
           errorMessage: "loopRuntime.sandbox.azureKeyVaultTls.serverCaSecretName is required"
+
+  - it: should require the Azure Key Vault TLS secrets when the map is null
+    values: *azure-values
+    set:
+      loopRuntime.sandbox.azureKeyVaultTls: null
+    asserts:
+      - failedTemplate:
+          errorMessage: "loopRuntime.sandbox.azureKeyVaultTls.clientCertSecretName is required"
+
+  - it: should ignore a null Azure Key Vault TLS map on GKE
+    values: *values
+    set:
+      loopRuntime.sandbox.azureKeyVaultTls: null
+      loopRuntime.serviceAccount.azureClientId: null
+    asserts:
+      - equal:
+          path: data.BRAINSTORE_INDEX_URI
+          value: gs://test-brainstore-bucket/brainstore/index
 
   - it: should reject a Secret Manager TLS reference on Azure
     values: *azure-values

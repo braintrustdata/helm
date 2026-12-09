@@ -289,8 +289,9 @@ api:
   extraContainers: []
   extraVolumes: []
 
-# Loop Runtime (optional, cloud: google only). Sandboxes run on Sandbox Service
-# workers in a separate GKE cluster; see examples/gke-loop-runtime.
+# Loop Runtime (optional, cloud: google or azure). Sandboxes run on Sandbox
+# Service workers in a separate cluster; see examples/gke-loop-runtime, or the
+# loop_runtime_helm_values output of the Azure Terraform module.
 loopRuntime:
   enabled: false
   # Allow Braintrust staff sysadmins to inspect and terminate sandboxes.

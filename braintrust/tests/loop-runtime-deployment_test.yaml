@@ -200,6 +200,9 @@ tests:
           path: spec.template.metadata.labels["gke-workload-identity/use"]
       - notExists:
           path: spec.template.metadata.annotations["iam.gke.io/gcp-service-account"]
+      - matchRegex:
+          path: spec.template.metadata.annotations["checksum/sandbox-tls"]
+          pattern: "^[0-9a-f]{64}$"
       - contains:
           path: spec.template.spec.volumes
           content:
@@ -217,3 +220,25 @@ tests:
               secretKeyRef:
                 name: braintrust-secrets
                 key: AZURE_STORAGE_CONNECTION_STRING
+
+  - it: should roll Loop Runtime pods when the Key Vault TLS secret names change
+    values:
+      - __fixtures__/base-values.yaml
+      - __fixtures__/azure-values.yaml
+      - __fixtures__/loop-runtime-azure-values.yaml
+    set:
+      loopRuntime.sandbox.azureKeyVaultTls.clientCertSecretName: bt-sandbox-client-cert-2
+    template: loop-runtime-deployment.yaml
+    asserts:
+      - notEqual:
+          path: spec.template.metadata.annotations["checksum/sandbox-tls"]
+          value: d4fdd47d2c428bb89dab11585a573e5db3a837f12f84731e166a2e7f7d58d855
+
+  - it: should not add the Key Vault TLS checksum on GKE
+    values:
+      - __fixtures__/base-values.yaml
+      - __fixtures__/loop-runtime-values.yaml
+    template: loop-runtime-deployment.yaml
+    asserts:
+      - notExists:
+          path: spec.template.metadata.annotations["checksum/sandbox-tls"]
