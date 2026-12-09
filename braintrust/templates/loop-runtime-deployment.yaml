@@ -2,7 +2,9 @@
 {{- include "braintrust.loopRuntime.validate" . -}}
 {{- if include "braintrust.loopRuntime.enabled" . -}}
 {{- $autoscaling := include "braintrust.loopRuntime.autoscaling" . | fromYaml -}}
-{{- $podLabels := mergeOverwrite (deepCopy .Values.global.labels) (deepCopy .Values.loopRuntime.labels) (deepCopy .Values.loopRuntime.podLabels) (dict "app" .Values.loopRuntime.name "gke-workload-identity/use" "true") -}}
+{{- $podLabels := mergeOverwrite (deepCopy .Values.global.labels) (deepCopy .Values.loopRuntime.labels) (deepCopy .Values.loopRuntime.podLabels) (dict "app" .Values.loopRuntime.name) -}}
+{{- $azure := eq .Values.cloud "azure" -}}
+{{- $_ := set $podLabels (ternary "azure.workload.identity/use" "gke-workload-identity/use" $azure) "true" -}}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -38,7 +40,9 @@ spec:
         {{- toYaml $podLabels | nindent 8 }}
       annotations:
         checksum/config: {{ include (print $.Template.BasePath "/loop-runtime-configmap.yaml") . | sha256sum }}
+        {{- if not $azure }}
         iam.gke.io/gcp-service-account: {{ .Values.loopRuntime.serviceAccount.googleServiceAccount }}
+        {{- end }}
         {{- with .Values.loopRuntime.annotations.pod }}
         {{- toYaml . | nindent 8 }}
         {{- end }}
@@ -169,6 +173,13 @@ spec:
                 secretKeyRef:
                   name: braintrust-secrets
                   key: BRAINSTORE_LICENSE_KEY
+            {{- if $azure }}
+            - name: AZURE_STORAGE_CONNECTION_STRING
+              valueFrom:
+                secretKeyRef:
+                  name: braintrust-secrets
+                  key: AZURE_STORAGE_CONNECTION_STRING
+            {{- end }}
             {{- if eq .Values.brainstore.locksBackend "redis" }}
             - name: BRAINSTORE_LOCKS_URI
               valueFrom:
@@ -201,7 +212,13 @@ spec:
           emptyDir:
             sizeLimit: 6Gi
         - name: sandbox-tls
-          {{- if .Values.loopRuntime.sandbox.clientTlsSecret }}
+          {{- if $azure }}
+          csi:
+            driver: secrets-store.csi.k8s.io
+            readOnly: true
+            volumeAttributes:
+              secretProviderClass: {{ .Values.loopRuntime.name }}-sandbox-tls
+          {{- else if .Values.loopRuntime.sandbox.clientTlsSecret }}
           emptyDir:
             medium: Memory
             sizeLimit: 1Mi

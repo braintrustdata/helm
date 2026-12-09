@@ -1,0 +1,20 @@
+# Loop Runtime on AKS. Layer on top of base-values.yaml and azure-values.yaml.
+loopRuntime:
+  enabled: true
+  image:
+    repository: "test/loop-runtime"
+    tag: "v1.0.0"
+  serviceAccount:
+    name: "braintrust-loop-runtime"
+    azureClientId: "test-loop-client-id"
+  sandbox:
+    dnsUrl: "https://workers.sandbox.internal:9400"
+    azureKeyVaultTls:
+      clientCertSecretName: "bt-sandbox-client-cert"
+      clientKeySecretName: "bt-sandbox-client-key"
+      serverCaSecretName: "bt-sandbox-server-ca"
+    egressGateway:
+      address: "10.0.0.250"
+      sourceRanges:
+        - "10.175.0.0/22"
+      url: "http://10.0.0.250:4002"
