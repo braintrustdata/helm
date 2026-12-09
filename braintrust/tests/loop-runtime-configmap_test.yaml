@@ -219,6 +219,30 @@ tests:
           path: data.BRAINSTORE_CODE_BUNDLE_URI
           value: az://code-bundles
 
+  - it: should render GKE storage when the unused Azure storage map is null
+    values: *values
+    set:
+      objectStorage.azure: null
+    asserts:
+      - equal:
+          path: data.BRAINSTORE_INDEX_URI
+          value: gs://test-brainstore-bucket/brainstore/index
+      - equal:
+          path: data.BRAINSTORE_CODE_BUNDLE_URI
+          value: gs://test-api-bucket
+
+  - it: should render AKS storage when the unused Google storage map is null
+    values: *azure-values
+    set:
+      objectStorage.google: null
+    asserts:
+      - equal:
+          path: data.BRAINSTORE_INDEX_URI
+          value: az://brainstore/brainstore/index
+      - equal:
+          path: data.BRAINSTORE_CODE_BUNDLE_URI
+          value: az://code-bundles
+
   - it: should require the Azure workload identity and Key Vault TLS secrets
     values: *azure-values
     set:

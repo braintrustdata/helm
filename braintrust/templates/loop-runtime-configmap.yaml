@@ -1,8 +1,15 @@
 {{- include "braintrust.loopRuntime.validate" . -}}
 {{- if include "braintrust.loopRuntime.enabled" . -}}
 {{- $azure := eq .Values.cloud "azure" -}}
-{{- $bucket := ternary (printf "az://%s" .Values.objectStorage.azure.brainstoreContainer) (printf "gs://%s" .Values.objectStorage.google.brainstoreBucket) $azure -}}
-{{- $codeBundle := ternary (printf "az://%s" .Values.objectStorage.azure.codeBundleContainer) (printf "gs://%s" .Values.objectStorage.google.apiBucket) $azure -}}
+{{- $bucket := "" -}}
+{{- $codeBundle := "" -}}
+{{- if $azure -}}
+{{- $bucket = printf "az://%s" .Values.objectStorage.azure.brainstoreContainer -}}
+{{- $codeBundle = printf "az://%s" .Values.objectStorage.azure.codeBundleContainer -}}
+{{- else -}}
+{{- $bucket = printf "gs://%s" .Values.objectStorage.google.brainstoreBucket -}}
+{{- $codeBundle = printf "gs://%s" .Values.objectStorage.google.apiBucket -}}
+{{- end -}}
 {{- $sandbox := .Values.loopRuntime.sandbox -}}
 {{- $autoscaling := include "braintrust.loopRuntime.autoscaling" . | fromYaml -}}
 apiVersion: v1
