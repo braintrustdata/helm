@@ -62,6 +62,17 @@ api:
     - name: AWS_REGION
       value: "us-central1"
 
+aiGateway:
+  securityContext:
+    readOnlyRootFilesystem: true
+    allowPrivilegeEscalation: false
+    capabilities:
+      drop:
+        - ALL
+  tmpVolume:
+    enabled: true
+    sizeLimit: "1Gi"
+
 brainstore:
   serviceAccount:
     name: "brainstore"

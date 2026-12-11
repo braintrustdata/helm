@@ -137,3 +137,158 @@ tests:
       - equal:
           path: metadata.labels.component
           value: ai-gateway
+
+  - it: should omit security contexts and the tmp volume by default
+    template: ai-gateway-deployment.yaml
+    values:
+      - __fixtures__/base-values.yaml
+    set:
+      deploymentOrdering.enabled: false
+    release:
+      namespace: "braintrust"
+    asserts:
+      - notExists:
+          path: spec.template.spec.securityContext
+      - notExists:
+          path: spec.template.spec.containers[0].securityContext
+      - notExists:
+          path: spec.template.spec.containers[0].volumeMounts
+      - equal:
+          path: spec.template.spec.volumes
+          value: []
+
+  - it: should apply pod and container security contexts
+    template: ai-gateway-deployment.yaml
+    values:
+      - __fixtures__/base-values.yaml
+    set:
+      aiGateway.podSecurityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      aiGateway.securityContext:
+        readOnlyRootFilesystem: true
+        allowPrivilegeEscalation: false
+        capabilities:
+          drop:
+            - ALL
+    release:
+      namespace: "braintrust"
+    asserts:
+      - equal:
+          path: spec.template.spec.securityContext
+          value:
+            runAsNonRoot: true
+            seccompProfile:
+              type: RuntimeDefault
+      - equal:
+          path: spec.template.spec.containers[0].securityContext
+          value:
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+
+  - it: should mount a sized tmp volume when enabled
+    template: ai-gateway-deployment.yaml
+    values:
+      - __fixtures__/base-values.yaml
+    set:
+      deploymentOrdering.enabled: false
+      aiGateway.tmpVolume.enabled: true
+      aiGateway.tmpVolume.sizeLimit: "1Gi"
+    release:
+      namespace: "braintrust"
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].volumeMounts
+          value:
+            - name: tmp-volume
+              mountPath: /tmp
+      - equal:
+          path: spec.template.spec.volumes
+          value:
+            - name: tmp-volume
+              emptyDir:
+                sizeLimit: "1Gi"
+
+  - it: should mount an unsized tmp volume when sizeLimit is empty
+    template: ai-gateway-deployment.yaml
+    values:
+      - __fixtures__/base-values.yaml
+    set:
+      deploymentOrdering.enabled: false
+      aiGateway.tmpVolume.enabled: true
+    release:
+      namespace: "braintrust"
+    asserts:
+      - equal:
+          path: spec.template.spec.volumes
+          value:
+            - name: tmp-volume
+              emptyDir: {}
+
+  - it: should keep the tmp volume alongside extraVolumes
+    template: ai-gateway-deployment.yaml
+    values:
+      - __fixtures__/base-values.yaml
+    set:
+      deploymentOrdering.enabled: false
+      aiGateway.tmpVolume.enabled: true
+      aiGateway.extraVolumes:
+        - name: extra
+          emptyDir: {}
+    release:
+      namespace: "braintrust"
+    asserts:
+      - lengthEqual:
+          path: spec.template.spec.volumes
+          count: 2
+      - equal:
+          path: spec.template.spec.volumes[0].name
+          value: tmp-volume
+      - equal:
+          path: spec.template.spec.volumes[1].name
+          value: extra
+
+  - it: should keep the tmp volume alongside deployment ordering volumes (default)
+    template: ai-gateway-deployment.yaml
+    values:
+      - __fixtures__/base-values.yaml
+    set:
+      deploymentOrdering.enabled: true
+      aiGateway.tmpVolume.enabled: true
+    release:
+      namespace: "braintrust"
+    asserts:
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: tmp-volume
+            emptyDir: {}
+      - equal:
+          path: spec.template.spec.containers[0].volumeMounts[0].mountPath
+          value: /tmp
+
+  - it: should render values reused from a release without the security keys
+    template: ai-gateway-deployment.yaml
+    values:
+      - __fixtures__/base-values.yaml
+    set:
+      deploymentOrdering.enabled: false
+      aiGateway.podSecurityContext: null
+      aiGateway.securityContext: null
+      aiGateway.tmpVolume: null
+    release:
+      namespace: "braintrust"
+    asserts:
+      - hasDocuments:
+          count: 1
+      - notExists:
+          path: spec.template.spec.containers[0].securityContext
+      - notExists:
+          path: spec.template.spec.containers[0].volumeMounts
+      - equal:
+          path: spec.template.spec.volumes
+          value: []

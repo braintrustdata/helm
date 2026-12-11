@@ -444,6 +444,20 @@ aiGateway:
     timeoutSeconds: 5
     failureThreshold: 3
     successThreshold: 1
+  # Pod-level and container-level security settings for the gateway.
+  # Example for clusters that enforce restricted container policies:
+  # securityContext:
+  #   readOnlyRootFilesystem: true
+  #   allowPrivilegeEscalation: false
+  #   capabilities:
+  #     drop:
+  #       - ALL
+  podSecurityContext: {}
+  securityContext: {}
+  # Mount a writable emptyDir at /tmp. Enable it with readOnlyRootFilesystem.
+  tmpVolume:
+    enabled: false
+    sizeLimit: ""
   extraEnvVars: []
   nodeSelector: {}
   tolerations: []
