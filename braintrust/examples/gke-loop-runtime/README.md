@@ -2,7 +2,9 @@
 
 With v4.0.0 or later, set `enable_loop_runtime = true` in the
 [GCP data-plane module](https://github.com/braintrustdata/terraform-google-braintrust-data-plane#loop-runtime-infrastructure)
-and apply infrastructure first. Workers run in an isolated cluster; Loop Runtime
+and apply infrastructure first. With a module that exports
+`loop_runtime.helm_chart_version`, select the chart once using
+`loop_runtime_options.helm_chart_version`. Workers run in an isolated cluster, and Loop Runtime
 stays in the primary cluster with its existing Autopilot or Standard mode.
 
 ## Helm-managed primary release
@@ -13,38 +15,29 @@ your existing Helm values:
 
 ```sh
 terraform output -raw loop_runtime_helm_values_yaml > loop-values.yaml
+primary_chart_version=$(terraform output -json loop_runtime | yq -p=json -e '.helm_chart_version')
 helm upgrade --install braintrust oci://public.ecr.aws/braintrust/helm/braintrust \
-  --namespace braintrust --create-namespace --version <chart-version> \
+  --namespace braintrust --create-namespace --version "$primary_chart_version" \
   --reset-then-reuse-values --values <existing-values.yaml> \
   --values loop-values.yaml --wait
 ```
 
+On infrastructure versions without the chart-version output, supply the chart
+version that matches `loopRuntime.image.tag` in the generated overlay.
+
 Use a chart supporting `loopRuntime.sandbox.clientTlsSecret`. The overlay supplies
-the secret reference, runtime identity, worker version and connection settings;
-keys stay out of Terraform state and Helm values. At Pod startup, Workload Identity
-loads only the client bundle into memory for a read-only runtime mount, without
-access to server credentials or CA keys. No setup root, worker providers or manual
-TLS generation is required; use `loop_runtime_options` for worker overrides.
-
-Deploy compatible API, Brainstore and routed AI Gateway versions first. Keep the
-generated runtime/worker version compatible with those services. Before applying,
-compare the chart's default with the generated overlay:
-
-```sh
-helm show values oci://public.ecr.aws/braintrust/helm/braintrust --version <chart-version> | yq '.loopRuntime.image.tag'
-yq '.loopRuntime.image.tag' loop-values.yaml
-```
-
-If they differ, upgrade the data-plane module or deliberately pin
-`loop_runtime_options.services_version` there. For a Standard
-primary cluster, retain your `loopRuntime.nodeSelector` override for its services
-pool. Explicit values after `--reset-then-reuse-values` replace retained settings.
+the secret reference, runtime identity, worker version and connection settings.
+At Pod startup, Workload Identity loads the client bundle into memory for a
+read-only runtime mount. Deploy compatible API, Brainstore, and routed AI Gateway
+versions first. For Standard GKE, retain your `loopRuntime.nodeSelector` override
+for the services pool.
 
 ## Terraform-managed primary release
 
-If Terraform manages the primary `helm_release`, append the infrastructure's
-`loop_runtime_helm_values_yaml` output to its existing `values` list, after your
-existing values. Apply infrastructure first, then update the Helm release.
+Set the primary Helm release version from the infrastructure's
+`loop_runtime.helm_chart_version` output and append `loop_runtime_helm_values_yaml`
+after your existing values. Apply infrastructure first, then update the Helm
+release.
 
 ## Clusters managed by your platform
 
@@ -73,10 +66,9 @@ gke_isolated_workers = {
 `<...>` values below come from `terraform output gke_isolated_workers` and
 `terraform output loop_runtime_service_account`.
 
-Use compatible API, Brainstore, and AI Gateway images for the runtime build.
-Use the chart's Braintrust services version for Loop Runtime and Sandbox Service.
-With `helm upgrade --reuse-values`, explicitly set `--set loopRuntime.image.tag=<services-version>`
-to replace a retained runtime image tag, and update `image` in `sandbox-service.yaml` to the same version.
+Select a published primary Helm chart that includes `loopRuntime.sandboxServiceImage`.
+Its release values carry the compatible worker chart, worker image, and guest image. Explicit values after
+`--reset-then-reuse-values` replace retained settings.
 The API must report `ff_version` 82 or newer, and the Rust gateway must support
 `x-bt-provider-model-map`.
 Deploy the gateway with `aiGateway.enabled=true` first and wait for it to become
@@ -93,20 +85,37 @@ uses the same URL. To override it for Loop only, set `BRAINTRUST_APP_URL` in
    braintrust/examples/gke-loop-runtime/create-sandbox-tls.sh "<discovery.hostname>" <worker> <primary>
    ```
 
-2. Install the workers. The configured Sandbox Service image prepares local SSDs before starting the worker:
+2. Read the release bundle from the selected primary chart, then install the
+   workers. Set the discovery hostname in `sandbox-service.yaml` before rendering
+   it. The checksum comes from the worker chart URL.
 
    ```sh
-   helm --kube-context <worker> upgrade --install sandbox-service \
-     https://braintrust-cf-us-east-1.s3.amazonaws.com/sandbox-service/062fbf5e1090e1f624eda6d6f9dfe7af05921e3d90a6405d330feb7866775ad2/sandbox-service-0.1.0.tgz \
-     --namespace braintrust-sandbox --values braintrust/examples/gke-loop-runtime/sandbox-service.yaml --wait
+   primary_chart_version='<published chart version>'
+   primary_chart='oci://public.ecr.aws/braintrust/helm/braintrust'
+   helm show values "$primary_chart" --version "$primary_chart_version" > primary-defaults.yaml
+   worker_chart_url=$(yq -er '.loopRuntime.sandboxServiceChart' primary-defaults.yaml)
+   worker_chart="${worker_chart_url##*/}"
+   worker_chart_path="${worker_chart_url%/*}"
+   worker_chart_sha256="${worker_chart_path##*/}"
+   yq -e '.image = load("primary-defaults.yaml").loopRuntime.sandboxServiceImage |
+     .prewarmTemplates[0].image = load("primary-defaults.yaml").loopRuntime.sandbox.image |
+     select(.image != null and .image != "" and
+       .prewarmTemplates[0].image != null and .prewarmTemplates[0].image != "")' \
+     braintrust/examples/gke-loop-runtime/sandbox-service.yaml > sandbox-worker-values.yaml
+
+   curl -fsSL "$worker_chart_url" -o "$worker_chart" &&
+     printf '%s  %s\n' "$worker_chart_sha256" "$worker_chart" | shasum -a 256 -c - &&
+     helm --kube-context <worker> upgrade --install sandbox-service "./$worker_chart" \
+       --namespace braintrust-sandbox --values sandbox-worker-values.yaml --wait
    ```
 
-3. Install this chart with your GKE values plus `values.yaml` from this directory.
-   For a Standard primary cluster, set `loopRuntime.nodeSelector` to
-   `{"braintrust/workload": "services"}` to use the services pool:
+3. Install the same primary chart version with your GKE values and the Loop
+   overlay from this directory. For Standard GKE, set `loopRuntime.nodeSelector`
+   to `{"braintrust/workload": "services"}` to use the services pool.
 
    ```sh
-   helm --kube-context <primary> upgrade --install braintrust ./braintrust --namespace braintrust \
+   helm --kube-context <primary> upgrade --install braintrust "$primary_chart" \
+     --version "$primary_chart_version" --namespace braintrust --reset-then-reuse-values \
      --values <your GKE values> --values braintrust/examples/gke-loop-runtime/values.yaml --wait
    ```
 
@@ -128,10 +137,8 @@ Only worker nodes receive checkpoint-bucket access through their node identity.
 Apply the overlay using the same published worker chart and image as above:
 
 ```sh
-helm --kube-context <worker> upgrade --install sandbox-service \
-  https://braintrust-cf-us-east-1.s3.amazonaws.com/sandbox-service/062fbf5e1090e1f624eda6d6f9dfe7af05921e3d90a6405d330feb7866775ad2/sandbox-service-0.1.0.tgz \
-  --namespace braintrust-sandbox \
-  --values braintrust/examples/gke-loop-runtime/sandbox-service.yaml \
+helm --kube-context <worker> upgrade --install sandbox-service "./$worker_chart" \
+  --namespace braintrust-sandbox --values sandbox-worker-values.yaml \
   --values braintrust/examples/gke-loop-runtime/sandbox-service-retention.yaml --wait
 ```
 

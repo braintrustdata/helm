@@ -1,14 +1,14 @@
 # Values for the Sandbox Service worker chart, installed in the isolated worker cluster.
 # Every <...> value comes from the GCP Terraform output gke_isolated_workers.
 hostname: "<discovery.hostname>"
-image: public.ecr.aws/braintrust/sandbox-service:v2.24.0
+image: "" # Filled from the selected primary Helm chart.
 # Worker floor. The controller scales from sandbox demand within the node-pool limits.
 replicas: 1
 gitResources: true
 nodePrep:
   enabled: true
 prewarmTemplates:
-  - image: public.ecr.aws/braintrust/codex-runtime@sha256:490ab364fd6a787f73957d3d46bc5e173fb418c47d53bcf7a2d3afba8b419049
+  - image: ""
     resources:
       vcpu_count: 1
       memory_mib: 2048
