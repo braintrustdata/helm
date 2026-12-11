@@ -91,7 +91,6 @@ tests:
     values:
       - __fixtures__/base-values.yaml
     set:
-      aiGateway.enabled: true
       global.labels.shared: global-autoscaling
       global.labels.tier: global-tier
       aiGateway.labels.tier: gateway-tier
@@ -117,7 +116,6 @@ tests:
     values:
       - __fixtures__/base-values.yaml
     set:
-      aiGateway.enabled: true
       global.labels.shared: global-autoscaling
       global.labels.tier: global-tier
       aiGateway.labels.tier: gateway-tier

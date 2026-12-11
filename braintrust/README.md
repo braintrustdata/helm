@@ -287,6 +287,15 @@ api:
 
 When enabled for a pool, that pool's `replicas` setting is ignored and the HPA controls the replica count. With `api.workloadIsolation.enabled`, ingest and background pools inherit these settings and can override `minReplicas` / `maxReplicas` under `api.workloadIsolation.<pool>.autoscaling`.
 
+## AI Gateway
+
+The chart always deploys the Braintrust AI Gateway, and every API pool sends LLM
+requests through it (`GATEWAY_URL`). Loop Runtime and Braintrust-hosted models need
+it. The API's legacy LLM proxy is no longer used. `aiGateway` configures the
+gateway's image, sizing, placement and autoscaling. To send a pool's requests to
+another gateway, set `GATEWAY_URL` in that pool's `extraEnvVars`; an empty
+`GATEWAY_URL` fails the render.
+
 ## AI Gateway Autoscaling
 
 The AI Gateway autoscales by default at 70% CPU and 75% memory, the same as the AWS module. `minReplicas` defaults to `aiGateway.replicas` (2) and `maxReplicas` to the larger of 6 and `minReplicas`, so a custom `replicas` count is kept as the floor. It needs metrics-server, which GKE and AKS include; without it the gateway stays at `minReplicas`. Set `aiGateway.autoscaling.enabled: false` to use a fixed `aiGateway.replicas`.
@@ -547,6 +556,33 @@ This version introduces opt-in no-PG mode, allowing Brainstore to store objects 
 
 This version also adds first-class `brainstoreWalFooterVersion` support and auto-derived `BRAINSTORE_RESPONSE_CACHE_URI` / `BRAINSTORE_CODE_BUNDLE_URI` from existing `objectStorage` config.
 
+### AI Gateway required
+
+The chart always deploys the AI Gateway and routes every API pool's LLM requests
+through it. `aiGateway.enabled` and `aiGateway.useGateway` are removed; existing
+values that set them are ignored, including `false`.
+
+Before upgrading:
+
+- Plan node capacity for the gateway. By default it runs 2 to 6 replicas, each
+  requesting 2 CPU and 4Gi of memory. Set `aiGateway.replicas`,
+  `aiGateway.autoscaling` and `aiGateway.resources` to size it, and
+  `aiGateway.nodeSelector` to place it.
+- Allow the gateway's traffic if you restrict traffic between services: API
+  pods to the gateway on port 8080, and the gateway to the API, Redis, the
+  Braintrust control plane (`aiGateway.braintrustAppUrl`) and the model providers.
+- Remove any `GATEWAY_URL` override in API `extraEnvVars` that sets an empty
+  value, which now fails the render.
+- `helm upgrade --reuse-values` from a chart release before 6.6.0 fails, because
+  those values have no `aiGateway` settings. Upgrade with
+  `--reset-then-reuse-values`, or without `--reuse-values`.
+
+With `--reuse-values` from 6.6.0 or newer, the gateway keeps the image tag stored
+in your release values. Set `aiGateway.image.tag` to the services version.
+
+On the upgrade, the API pods switch to the gateway as soon as they restart. Until
+the gateway pods are ready, LLM requests through the API fail.
+
 ## Example Values Files
 
 Example values files for different cloud providers and configurations are located in the `examples/` folder.
@@ -559,7 +595,7 @@ Example values files for different cloud providers and configurations are locate
 ## Release ordering
 
 `deploymentOrdering.enabled` (default `true`) orders startup as migrations →
-Brainstore → API pools, enabled AI Gateway, and enabled Loop Runtime. Only changed
+Brainstore → API pools, AI Gateway, and enabled Loop Runtime. Only changed
 workload pod templates roll out; unchanged workloads keep serving. A no-op Helm
 upgrade creates no new migration Job or pod rollout.
 

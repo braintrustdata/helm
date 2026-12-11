@@ -157,6 +157,9 @@ tests:
               name: background-account
               namespace: workload-namespace
             - kind: ServiceAccount
+              name: braintrust-ai-gateway
+              namespace: workload-namespace
+            - kind: ServiceAccount
               name: braintrust-api
               namespace: workload-namespace
 
@@ -269,7 +272,6 @@ tests:
       name: test
       namespace: workload
     set:
-      aiGateway.enabled: true
       aiGateway.serviceAccount.name: gateway-account
     asserts:
       - contains:
