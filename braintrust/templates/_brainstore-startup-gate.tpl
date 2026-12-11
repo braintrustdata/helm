@@ -57,7 +57,7 @@ changes must not restart otherwise unchanged applications. */}}
   "replicas" $replicas
   "minReadySeconds" (int $deployment.spec.minReadySeconds)
 -}}
-{{- /* The HPA owns an autoscaled count. Store the floor; the gate reads the live count. */ -}}
+{{- /* The HPA owns an autoscaled count. Store the floor of Ready Pods that the gate requires. */ -}}
 {{- if eq $role "writer" -}}
 {{- $autoscaling := include "braintrust.brainstoreWriter.autoscaling" $ | fromYaml -}}
 {{- if $autoscaling.enabled -}}

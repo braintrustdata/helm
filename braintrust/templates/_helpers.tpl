@@ -371,7 +371,7 @@ default list. Not mergeOverwrite: it skips zero values such as 0 seconds.
 {{- fail "brainstore.writer.autoscaling is currently only supported when cloud is google (GKE)" -}}
 {{- end -}}
 {{- if not (.Capabilities.APIVersions.Has "autoscaling.gke.io/v1beta1") -}}
-{{- fail "brainstore.writer.autoscaling requires the AutoscalingMetric API (autoscaling.gke.io/v1beta1). Use GKE 1.35.1 or later, or verify with: kubectl api-resources | grep autoscalingmetric. For helm template without a cluster, pass --api-versions=autoscaling.gke.io/v1beta1." -}}
+{{- fail "brainstore.writer.autoscaling requires the AutoscalingMetric API (autoscaling.gke.io/v1beta1) with Pod metrics. Use GKE 1.37.0-gke.3100000 or later (preview from 1.36.4-gke.1247000), or verify with: kubectl api-resources | grep autoscalingmetric. For helm template without a cluster, pass --api-versions=autoscaling.gke.io/v1beta1." -}}
 {{- end -}}
 {{- if or (not (regexMatch "^[1-9][0-9]*$" (toString $config.minReplicas))) (not (regexMatch "^[1-9][0-9]*$" (toString $config.maxReplicas))) (lt (int $config.maxReplicas) (int $config.minReplicas)) -}}
 {{- fail "brainstore.writer.autoscaling requires positive integer minReplicas and maxReplicas >= minReplicas" -}}
@@ -388,8 +388,9 @@ default list. Not mergeOverwrite: it skips zero values such as 0 seconds.
 {{- end -}}
 {{- $up := float64 (toString $config.indexingPermitsUtilization.scaleUpAbove) -}}
 {{- $down := float64 (toString $config.indexingPermitsUtilization.scaleDownBelow) -}}
-{{- if or (gt $up 1.0) (ge $down $up) -}}
-{{- fail "brainstore.writer.autoscaling.indexingPermitsUtilization requires 0 < scaleDownBelow < scaleUpAbove <= 1" -}}
+{{- /* Utilization never exceeds 1, so a scale-up threshold of 1 never adds a writer. */ -}}
+{{- if or (ge $up 1.0) (ge $down $up) -}}
+{{- fail "brainstore.writer.autoscaling.indexingPermitsUtilization requires 0 < scaleDownBelow < scaleUpAbove < 1" -}}
 {{- end -}}
 {{- if not (kindIs "map" $config.behavior) -}}
 {{- fail "brainstore.writer.autoscaling.behavior must be a map" -}}

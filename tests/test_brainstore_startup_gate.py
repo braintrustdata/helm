@@ -376,56 +376,83 @@ class RolloutTests(unittest.TestCase):
                 self.assertIsNone(self.check(current, pods, target(replicas=replicas)))
         self.assertIsNotNone(self.check(expected=target(replicas=0)))
 
+    def autoscaled(self, floor=2):
+        expected = target(replicas=floor)
+        expected["autoscaled"] = True
+        return expected
+
     def test_autoscaled_target_follows_the_live_replica_count(self):
         # The HPA moved the writers from the rendered floor of 2 to 4, then to 3.
-        expected = target(replicas=2)
-        expected["autoscaled"] = True
         for replicas in (2, 3, 4):
             with self.subTest(replicas=replicas):
                 current = deployment(replicas=replicas)
                 pods = [pod(uid=str(index)) for index in range(replicas)]
-                self.assertIsNone(self.check(current, pods, expected))
+                self.assertIsNone(self.check(current, pods, self.autoscaled()))
                 # The same Deployment fails a fixed expectation of 2 unless it is at 2.
                 if replicas != 2:
                     self.assertIsNotNone(self.check(current, pods, target(replicas=2)))
 
-    def test_autoscaled_target_still_waits_for_the_scale_event_to_finish(self):
-        expected = target(replicas=2)
-        expected["autoscaled"] = True
-        # Scale-up: the spec says 4, but only 2 Pods are Ready.
+    def test_autoscaled_scale_up_does_not_wait_for_new_writers(self):
+        # The spec says 4, 2 writers are Ready, and 2 new writers are Pending or starting.
         scaling_up = deployment(replicas=4)
         scaling_up["status"].update(readyReplicas=2, availableReplicas=2)
+        pending = pod(uid="3", is_ready=False)
+        pending["status"]["phase"] = "Pending"
+        pods = [pod(uid="0"), pod(uid="1"), pod(uid="2", is_ready=False), pending]
+        self.assertIsNone(self.check(scaling_up, pods, self.autoscaled()))
+        # Below the floor of Ready writers, it still waits.
+        self.assertIsNotNone(self.check(scaling_up, pods, self.autoscaled(floor=3)))
+
+    def test_autoscaled_scale_down_does_not_wait_for_terminating_writers(self):
+        terminating = pod(uid="2", is_ready=False, deletionTimestamp="2026-12-04T12:00:00Z")
+        pods = [pod(uid="0"), pod(uid="1"), terminating]
+        self.assertIsNone(self.check(deployment(replicas=2), pods, self.autoscaled()))
+        # A fixed target still waits for the terminating Pod.
+        self.assertIsNotNone(self.check(deployment(replicas=2), pods, target(replicas=2)))
+
+    def test_autoscaled_target_still_blocks_a_rollout(self):
+        # An old-template Pod, Ready or terminating, still blocks.
+        for old in (pod(uid="old", template=OLD_TEMPLATE),
+                    pod(uid="old", template=OLD_TEMPLATE, is_ready=False,
+                        deletionTimestamp="2026-12-04T12:00:00Z"),
+                    pod("v2.14.0", uid="old")):
+            with self.subTest(old=old["metadata"]):
+                current = deployment(replicas=3)
+                pods = [pod(uid="0"), pod(uid="1"), old]
+                self.assertIsNotNone(self.check(current, pods, self.autoscaled()))
+        # So does a Deployment spec with the wrong template or an unobserved generation.
         self.assertIsNotNone(self.check(
-            scaling_up,
-            [pod(uid="0"), pod(uid="1"), pod(uid="2", is_ready=False), pod(uid="3", is_ready=False)],
-            expected,
-        ))
-        # Scale-down: the spec says 2, but a removed Pod is still terminating.
+            deployment(replicas=2, template=OLD_TEMPLATE),
+            [pod(uid="0"), pod(uid="1")], self.autoscaled()))
+        unobserved = deployment(replicas=2)
+        unobserved["status"]["observedGeneration"] = 1
         self.assertIsNotNone(self.check(
-            deployment(replicas=2),
-            [pod(uid="0"), pod(uid="1"),
-             pod(uid="2", is_ready=False, deletionTimestamp="2026-12-04T12:00:00Z")],
-            expected,
-        ))
+            unobserved, [pod(uid="0"), pod(uid="1")], self.autoscaled()))
 
     def test_autoscaled_target_waits_below_its_floor_and_on_bad_counts(self):
-        expected = target(replicas=2)
-        expected["autoscaled"] = True
         # A sync without replicas (helm template, Argo CD) leaves 1 until the HPA acts.
         missing = deployment(replicas=1)
         del missing["spec"]["replicas"]
-        self.assertIsNotNone(self.check(missing, [pod()], expected))
-        self.assertIsNotNone(self.check(deployment(replicas=1), [pod()], expected))
-        for value in (None, True, "3", 3.0):
-            with self.subTest(value=value):
+        self.assertIsNotNone(self.check(missing, [pod()], self.autoscaled()))
+        self.assertIsNotNone(self.check(deployment(replicas=1), [pod()], self.autoscaled()))
+        # Ready Pods that the Deployment does not yet count as available.
+        unavailable = deployment(replicas=2)
+        unavailable["status"]["availableReplicas"] = 1
+        self.assertIsNotNone(self.check(
+            unavailable, [pod(uid="0"), pod(uid="1")], self.autoscaled()))
+        for field, value in (("spec", None), ("spec", True), ("spec", "3"), ("spec", 3.0),
+                             ("status", None), ("status", True), ("status", "3")):
+            with self.subTest(field=field, value=value):
                 current = deployment(replicas=3)
-                current["spec"]["replicas"] = value
+                if field == "spec":
+                    current["spec"]["replicas"] = value
+                else:
+                    current["status"]["availableReplicas"] = value
                 self.assertIsNotNone(self.check(
-                    current, [pod(uid=str(index)) for index in range(3)], expected))
-        # A floor of 0 still requires at least one writer.
-        floor_zero = target(replicas=0)
-        floor_zero["autoscaled"] = True
-        self.assertIsNotNone(self.check(deployment(replicas=0), [], floor_zero))
+                    current, [pod(uid=str(index)) for index in range(3)], self.autoscaled()))
+        # A floor of 0 still requires at least one Ready writer.
+        self.assertIsNotNone(self.check(deployment(replicas=0), [], self.autoscaled(floor=0)))
+        self.assertIsNone(self.check(deployment(replicas=1), [pod()], self.autoscaled(floor=0)))
 
     def test_autoscaled_false_keeps_the_exact_count(self):
         expected = target(replicas=2)

@@ -380,18 +380,27 @@ tests:
           value: 286m
         template: brainstore-writer-hpa.yaml
 
-  - it: should accept a scale-up threshold of exactly 1
+  - it: should reject a scale-up threshold of 1, which utilization never exceeds
     template: brainstore-writer-hpa.yaml
     set:
       brainstore.writer.autoscaling.enabled: true
       brainstore.writer.autoscaling.indexingPermitsUtilization.scaleUpAbove: "1"
     asserts:
+      - failedTemplate:
+          errorMessage: brainstore.writer.autoscaling.indexingPermitsUtilization requires 0 < scaleDownBelow < scaleUpAbove < 1
+
+  - it: should accept a scale-up threshold just below 1
+    template: brainstore-writer-hpa.yaml
+    set:
+      brainstore.writer.autoscaling.enabled: true
+      brainstore.writer.autoscaling.indexingPermitsUtilization.scaleUpAbove: "0.99"
+    asserts:
       - equal:
           path: spec.metrics[2].pods.target.averageValue
-          value: 850m
+          value: 845m
       - equal:
           path: spec.behavior.scaleUp.tolerance
-          value: 176m
+          value: 172m
 
   - it: should keep a tolerance that the user sets in behavior
     template: brainstore-writer-hpa.yaml
@@ -796,7 +805,7 @@ tests:
       brainstore.writer.autoscaling.indexingPermitsUtilization.scaleUpAbove: 95
     asserts:
       - failedTemplate: &invalidUtilization
-          errorMessage: brainstore.writer.autoscaling.indexingPermitsUtilization requires 0 < scaleDownBelow < scaleUpAbove <= 1
+          errorMessage: brainstore.writer.autoscaling.indexingPermitsUtilization requires 0 < scaleDownBelow < scaleUpAbove < 1
 
   - it: should reject a scale-down threshold equal to the scale-up threshold
     template: brainstore-writer-hpa.yaml

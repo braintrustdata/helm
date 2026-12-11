@@ -105,13 +105,15 @@ def check_deployment(deployment, pods, target, minimum):
             or type(observed) is not int or observed < generation):
         return f"{name}: controller has not observed the desired generation"
     desired = target["replicas"]
-    if target.get("autoscaled") is True:
-        # An HPA owns this count. The stored value is its floor; follow the live
-        # desired count, and require that rollout to finish like a fixed count.
-        live_replicas = spec.get("replicas", 1)
-        if type(live_replicas) is not int or live_replicas < max(desired, 1):
-            return f"{name}: waiting for at least {max(desired, 1)} autoscaled replicas in the Deployment spec"
-        desired = live_replicas
+    # An HPA owns an autoscaled count, and the stored value is its floor. Writers
+    # that the HPA adds run the same template, so compatibility does not depend
+    # on their readiness. Require the floor of current Ready Pods, and check the
+    # image and template of every live Pod; do not wait for scale events.
+    autoscaled = target.get("autoscaled") is True
+    if autoscaled:
+        desired = max(desired, 1)
+        if type(spec.get("replicas", 1)) is not int:
+            return f"{name}: Deployment spec replicas must be an integer"
     elif type(spec.get("replicas", 1)) is not int or spec.get("replicas", 1) != desired:
         return f"{name}: waiting for the expected {desired} replicas in the Deployment spec"
     min_ready = target["minReadySeconds"]
@@ -160,11 +162,18 @@ def check_deployment(deployment, pods, target, minimum):
             return f"{name}: incompatible Pod {pod_name} still exists ({image!r})"
         if pod_metadata.get("annotations", {}).get(TEMPLATE_ANNOTATION) != target["template"]:
             return f"{name}: waiting for Pods with the expected Pod template"
-        if pod_metadata.get("deletionTimestamp"):
+        # A terminating Pod with the expected template is compatible. For an
+        # autoscaled target, it is an HPA scale-down, not a rollout.
+        if pod_metadata.get("deletionTimestamp") and not autoscaled:
             return f"{name}: waiting for terminating Pods to disappear"
     # Require both current Pod readiness and Deployment availability; the
     # latter also accounts for the Deployment's minReadySeconds setting.
     ready_count = sum(ready(pod, container) for pod in live)
+    if autoscaled:
+        available = status.get("availableReplicas", 0)
+        if type(available) is not int or available < desired or ready_count < desired:
+            return f"{name}: waiting for at least {desired} current Ready autoscaled Pods"
+        return None
     counters = ("updatedReplicas", "readyReplicas", "availableReplicas", "replicas")
     if any(type(status.get(counter, 0)) is not int or status.get(counter, 0) != desired
            for counter in counters):

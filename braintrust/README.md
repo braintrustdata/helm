@@ -297,9 +297,17 @@ Brainstore writers can autoscale on GKE with a Horizontal Pod Autoscaler (HPA) a
 | `brainstore_backfill_compaction_queue_size` | Target of 15 queued compactions for each writer |
 | `brainstore_backfill_merge_loop_segments` | Target of 400 segments |
 
+The default targets fit most deployments. If you need help with the sizing of these values for your workload, contact Braintrust support.
+
 Permit utilization is the main signal. The queue and merge gauges catch backlogs that utilization does not show. Small pools need a lower utilization before they remove a writer. For example, 2 writers scale down only below about 0.41. The HPA adds writers quickly and removes them slowly, one writer at most every 15 minutes. During a large backlog, the writers can grow to `maxReplicas`. Set `maxReplicas` to the highest writer count that you accept.
 
-This feature uses the same **Preview (Pre-GA)** GKE feature as API autoscaling, with the same cluster prerequisites. It also requires Kubernetes 1.35 or later and Brainstore `vX.Y.Z` or later.
+This feature requires:
+
+- GKE **1.37.0-gke.3100000** or later for Pod metrics in `AutoscalingMetric`. A preview is available from 1.36.4-gke.1247000.
+- The Performance HPA profile and the Autoscaling API enabled on the cluster.
+- `roles/autoscaling.metricsWriter` granted to all node service accounts.
+- The Autoscaling API included in your service perimeter when you use VPC Service Controls.
+- Brainstore `vX.Y.Z` or later.
 
 <!-- TODO(INF-1002): replace vX.Y.Z with the first Brainstore release that serves the writer gauges. -->
 
