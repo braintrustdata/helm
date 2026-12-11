@@ -1,37 +1,64 @@
-suite: test legacy proxy deployment warning
+suite: test gateway requirement
 templates:
-  - templates/NOTES.txt
   - templates/api-configmap.yaml
+  - templates/ai-gateway-require.yaml
 values:
   - __fixtures__/base-values.yaml
 tests:
-  - it: warns when routing is disabled, even with the Gateway deployed
-    set:
-      aiGateway.enabled: true
-      aiGateway.useGateway: false
+  - it: stays silent and sets GATEWAY_URL by default
+    release:
+      namespace: braintrust
     asserts:
-      - matchRegexRaw:
-          pattern: "A future release will remove the legacy proxy and require the Braintrust Gateway"
-        template: templates/NOTES.txt
-      - notExists:
+      - hasDocuments:
+          count: 0
+        template: templates/ai-gateway-require.yaml
+      - equal:
           path: data.GATEWAY_URL
+          value: "http://braintrust-ai-gateway.braintrust:8080"
         template: templates/api-configmap.yaml
-  - it: stays silent when a shared custom Gateway URL is inherited by every API pool
+  - it: stays silent when a pool supplies its own Gateway URL
     set:
-      aiGateway: null
-      api.workloadIsolation.enabled: true
       api.extraEnvVars:
         - name: GATEWAY_URL
           value: "https://gateway.example.com"
     asserts:
-      - equalRaw:
-          value: ""
-        template: templates/NOTES.txt
-      - notExists:
-          path: data.GATEWAY_URL
-        template: templates/api-configmap.yaml
+      - hasDocuments:
+          count: 0
+        template: templates/ai-gateway-require.yaml
   - it: stays silent when the Gateway URL is supplied by a secret
     set:
+      api.extraEnvVars:
+        - name: GATEWAY_URL
+          valueFrom:
+            secretKeyRef:
+              name: custom-gateway
+              key: url
+    asserts:
+      - hasDocuments:
+          count: 0
+        template: templates/ai-gateway-require.yaml
+  - it: stays silent when every isolated pool keeps a Gateway URL
+    set:
+      api.workloadIsolation.enabled: true
+      api.extraEnvVars:
+        - name: GATEWAY_URL
+          value: "https://gateway.example.com"
+      api.workloadIsolation.ingest.extraEnvVars:
+        - name: GATEWAY_URL
+          value: "https://ingest.example.com"
+      api.workloadIsolation.background.extraEnvVars:
+        - name: GATEWAY_URL
+          valueFrom:
+            secretKeyRef:
+              name: custom-gateway
+              key: url
+    asserts:
+      - hasDocuments:
+          count: 0
+        template: templates/ai-gateway-require.yaml
+  - it: rejects a secret Gateway URL when routing is off
+    set:
+      aiGateway.enabled: true
       aiGateway.useGateway: false
       api.extraEnvVars:
         - name: GATEWAY_URL
@@ -40,75 +67,62 @@ tests:
               name: custom-gateway
               key: url
     asserts:
-      - equalRaw:
-          value: ""
-        template: templates/NOTES.txt
-  - it: warns when only the isolated pools specify a Gateway URL
-    set:
-      aiGateway.useGateway: false
-      api.workloadIsolation.enabled: true
-      api.workloadIsolation.ingest.extraEnvVars:
-        - name: GATEWAY_URL
-          value: "https://gateway.example.com"
-      api.workloadIsolation.background.extraEnvVars:
-        - name: GATEWAY_URL
-          value: "https://gateway.example.com"
-    asserts:
-      - matchRegexRaw:
-          pattern: "A future release will remove the legacy proxy and require the Braintrust Gateway"
-        template: templates/NOTES.txt
-  - it: warns when an empty pool override clears the shared Gateway URL
-    set:
-      aiGateway.useGateway: false
-      api.workloadIsolation.enabled: true
-      api.extraEnvVars:
-        - name: GATEWAY_URL
-          value: "https://gateway.example.com"
-      api.workloadIsolation.background.extraEnvVars:
-        - name: GATEWAY_URL
-          value: ""
-    asserts:
-      - matchRegexRaw:
-          pattern: "A future release will remove the legacy proxy and require the Braintrust Gateway"
-        template: templates/NOTES.txt
-  - it: warns when an explicit empty Gateway URL overrides the chart Gateway
-    set:
-      aiGateway.useGateway: true
-      api.extraEnvVars:
-        - name: GATEWAY_URL
-          value: ""
-    asserts:
-      - matchRegexRaw:
-          pattern: "A future release will remove the legacy proxy and require the Braintrust Gateway"
-        template: templates/NOTES.txt
-  - it: stays silent when routing is enabled, regardless of the deployment flag
+      - failedTemplate:
+          errorMessage: "This chart requires the Braintrust Gateway. Set aiGateway.enabled and aiGateway.useGateway to true. On the previous chart, deploy the Gateway, wait until its pods are Ready, then set useGateway before this upgrade."
+        template: templates/ai-gateway-require.yaml
+  - it: rejects enabled false
     set:
       aiGateway.enabled: false
       aiGateway.useGateway: true
     asserts:
-      - equalRaw:
+      - failedTemplate:
+          errorMessage: "This chart requires the Braintrust Gateway. Set aiGateway.enabled and aiGateway.useGateway to true. On the previous chart, deploy the Gateway, wait until its pods are Ready, then set useGateway before this upgrade."
+        template: templates/ai-gateway-require.yaml
+  - it: rejects an empty Gateway URL on one isolated pool
+    set:
+      aiGateway.enabled: true
+      aiGateway.useGateway: true
+      api.workloadIsolation.enabled: true
+      api.extraEnvVars:
+        - name: GATEWAY_URL
+          value: "https://gateway.example.com"
+      api.workloadIsolation.background.extraEnvVars:
+        - name: GATEWAY_URL
           value: ""
-        template: templates/NOTES.txt
-      - exists:
-          path: data.GATEWAY_URL
-        template: templates/api-configmap.yaml
-  - it: warns when the Gateway map is missing
+    asserts:
+      - failedTemplate:
+          errorMessage: "This chart requires the Braintrust Gateway. An API pool sets GATEWAY_URL empty, which leaves that pool on the legacy proxy."
+        template: templates/ai-gateway-require.yaml
+  - it: rejects useGateway false
+    set:
+      aiGateway.enabled: true
+      aiGateway.useGateway: false
+    asserts:
+      - failedTemplate:
+          errorMessage: "This chart requires the Braintrust Gateway. Set aiGateway.enabled and aiGateway.useGateway to true. On the previous chart, deploy the Gateway, wait until its pods are Ready, then set useGateway before this upgrade."
+        template: templates/ai-gateway-require.yaml
+  - it: rejects a missing gateway map
     set:
       aiGateway: null
     asserts:
-      - matchRegexRaw:
-          pattern: "A future release will remove the legacy proxy and require the Braintrust Gateway"
-        template: templates/NOTES.txt
-      - notExists:
-          path: data.GATEWAY_URL
-        template: templates/api-configmap.yaml
-  - it: warns when the routing setting is missing
+      - failedTemplate:
+          errorMessage: "This chart requires the Braintrust Gateway. Set aiGateway.enabled and aiGateway.useGateway to true. On the previous chart, deploy the Gateway, wait until its pods are Ready, then set useGateway before this upgrade."
+        template: templates/ai-gateway-require.yaml
+  - it: rejects a missing routing setting
     set:
       aiGateway.useGateway: null
     asserts:
-      - matchRegexRaw:
-          pattern: "A future release will remove the legacy proxy and require the Braintrust Gateway"
-        template: templates/NOTES.txt
-      - notExists:
-          path: data.GATEWAY_URL
-        template: templates/api-configmap.yaml
+      - failedTemplate:
+          errorMessage: "This chart requires the Braintrust Gateway. Set aiGateway.enabled and aiGateway.useGateway to true. On the previous chart, deploy the Gateway, wait until its pods are Ready, then set useGateway before this upgrade."
+        template: templates/ai-gateway-require.yaml
+  - it: rejects an empty GATEWAY_URL override
+    set:
+      aiGateway.enabled: true
+      aiGateway.useGateway: true
+      api.extraEnvVars:
+        - name: GATEWAY_URL
+          value: ""
+    asserts:
+      - failedTemplate:
+          errorMessage: "This chart requires the Braintrust Gateway. An API pool sets GATEWAY_URL empty, which leaves that pool on the legacy proxy."
+        template: templates/ai-gateway-require.yaml

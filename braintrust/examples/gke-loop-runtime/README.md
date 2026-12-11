@@ -79,8 +79,9 @@ With `helm upgrade --reuse-values`, explicitly set `--set loopRuntime.image.tag=
 to replace a retained runtime image tag, and update `image` in `sandbox-service.yaml` to the same version.
 The API must report `ff_version` 82 or newer, and the Rust gateway must support
 `x-bt-provider-model-map`.
-Deploy the gateway with `aiGateway.enabled=true` first and wait for it to become
-ready before applying this example, which turns on `aiGateway.useGateway`.
+This chart requires `aiGateway.enabled` and `aiGateway.useGateway`. If the
+running release does not already route to the Gateway, turn it on there and
+wait until its pods are Ready before upgrading.
 The TypeScript API proxy alone cannot restore the provider model IDs sent by Codex.
 
 For EU or custom control planes, set `aiGateway.braintrustAppUrl`; Loop Runtime

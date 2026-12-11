@@ -67,6 +67,10 @@ spec:
         - name: ai-gateway
           image: "{{ .Values.aiGateway.image.repository }}:{{ .Values.aiGateway.image.tag }}"
           imagePullPolicy: {{ .Values.aiGateway.image.pullPolicy }}
+          {{- with .Values.aiGateway.securityContext }}
+          securityContext:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
           ports:
             - containerPort: {{ .Values.aiGateway.service.port }}
           resources:
