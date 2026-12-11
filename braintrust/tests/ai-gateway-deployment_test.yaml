@@ -3,7 +3,7 @@ templates:
   - ai-gateway-deployment.yaml
   - ai-gateway-configmap.yaml
 tests:
-  - it: should not render when ai-gateway is disabled
+  - it: should render by default, because the gateway is required
     template: ai-gateway-deployment.yaml
     values:
       - __fixtures__/base-values.yaml
@@ -11,14 +11,36 @@ tests:
       namespace: "braintrust"
     asserts:
       - hasDocuments:
-          count: 0
+          count: 1
+
+  - it: should render when retained values set enabled to false
+    template: ai-gateway-deployment.yaml
+    values:
+      - __fixtures__/base-values.yaml
+    set:
+      aiGateway.enabled: false
+    release:
+      namespace: "braintrust"
+    asserts:
+      - hasDocuments:
+          count: 1
+
+  - it: should fail with values reused from a chart release before 6.6.0
+    template: ai-gateway-deployment.yaml
+    values:
+      - __fixtures__/base-values.yaml
+      - __fixtures__/pre-ai-gateway-values.yaml
+    release:
+      namespace: "braintrust"
+    asserts:
+      - failedTemplate:
+          errorPattern: "aiGateway values are missing"
 
   - it: should render ai-gateway deployment when enabled
     template: ai-gateway-deployment.yaml
     values:
       - __fixtures__/base-values.yaml
     set:
-      aiGateway.enabled: true
       aiGateway.autoscaling.enabled: false
       aiGateway.image.repository: test/gateway
       aiGateway.image.tag: v1.0.0
@@ -72,7 +94,6 @@ tests:
     values:
       - __fixtures__/base-values.yaml
     set:
-      aiGateway.enabled: true
       aiGateway.extraEnvVars:
         - name: DD_ENV
           value: "production"
@@ -90,7 +111,6 @@ tests:
     values:
       - __fixtures__/base-values.yaml
     set:
-      aiGateway.enabled: true
       aiGateway.extraContainers:
         - name: datadog-agent
           image: public.ecr.aws/datadog/agent:7
@@ -106,7 +126,6 @@ tests:
     values:
       - __fixtures__/base-values.yaml
     set:
-      aiGateway.enabled: true
       aiGateway.labels.component: "ai-gateway"
       global.labels.environment: "production"
     release:

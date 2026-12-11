@@ -377,13 +377,10 @@ loopRuntime:
   extraContainers: []
   extraVolumes: []
 
-# AI Gateway configuration (optional)
-# Deploys the Braintrust AI gateway service for LLM proxying and completions caching.
-# Recommended rollout: enabled=true first, wait for gateway pods to be ready, then useGateway=true.
+# AI Gateway configuration (required)
+# The Braintrust AI gateway service handles LLM proxying and completions caching.
+# The chart always deploys it, and every API pool sends LLM requests through it.
 aiGateway:
-  enabled: false
-  # Sets GATEWAY_URL on the API to route requests through the AI Gateway. Requires enabled=true.
-  useGateway: false
   name: "braintrust-ai-gateway"
   labels: {}
   podLabels: {}

@@ -1,5 +1,5 @@
 {{- $ordering := include "braintrust.deploymentOrdering.config" . | fromYaml -}}
-{{- if (.Values.aiGateway | default dict).enabled }}
+{{- include "braintrust.aiGateway.validate" . }}
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -113,4 +113,3 @@ spec:
         {{- else if not $ordering.enabled }}
         []
         {{- end }}
-{{- end }}
