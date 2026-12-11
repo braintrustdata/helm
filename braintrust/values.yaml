@@ -289,8 +289,9 @@ api:
   extraContainers: []
   extraVolumes: []
 
-# Loop Runtime (optional, cloud: google only). Sandboxes run on Sandbox Service
-# workers in a separate GKE cluster; see examples/gke-loop-runtime.
+# Loop Runtime (optional, cloud: google or azure). Sandboxes run on Sandbox
+# Service workers in a separate cluster; see examples/gke-loop-runtime, or the
+# loop_runtime_helm_values output of the Azure Terraform module.
 loopRuntime:
   enabled: false
   # Allow Braintrust staff sysadmins to inspect and terminate sandboxes.
@@ -330,6 +331,8 @@ loopRuntime:
     name: "braintrust-loop-runtime"
     # Terraform output loop_runtime_service_account.
     googleServiceAccount: ""
+    # Azure: Terraform output loop_runtime_helm_values.
+    azureClientId: ""
   resources:
     requests:
       cpu: "2"
@@ -360,6 +363,13 @@ loopRuntime:
     # Secret Manager version populated by the automatic infrastructure bootstrap.
     # Empty uses an existing sandbox-client-tls Kubernetes Secret.
     clientTlsSecret: ""
+    # Azure: Key Vault secrets in azure.keyVaultName holding the sandbox client
+    # certificate, key, and server CA. Values come from Terraform output
+    # loop_runtime_helm_values.
+    azureKeyVaultTls:
+      clientCertSecretName: ""
+      clientKeySecretName: ""
+      serverCaSecretName: ""
     # discovery.endpoint
     dnsUrl: ""
     # loop_egress.address, loop_egress.source_ranges, and loop_egress.url

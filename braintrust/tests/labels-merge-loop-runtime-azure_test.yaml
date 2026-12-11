@@ -1,0 +1,52 @@
+suite: test label isolation for Loop Runtime on Azure
+templates:
+  - loop-runtime-secretproviderclass.yaml
+  - secretproviderclass.yaml
+  - api-deployment.yaml
+  - api-configmap.yaml
+tests:
+  - it: should give the sandbox TLS SecretProviderClass only global and Loop Runtime labels
+    values: &values
+      - __fixtures__/base-values.yaml
+      - __fixtures__/azure-values.yaml
+      - __fixtures__/loop-runtime-azure-values.yaml
+    set: &labels
+      global.labels.shared: "global-loop"
+      global.labels.environment: "production"
+      loopRuntime.labels.component: "loop-runtime"
+      loopRuntime.labels.loop-specific: "loop-only"
+      loopRuntime.podLabels.pod-specific: "pod-only"
+      api.labels.api-specific: "api-only"
+    template: loop-runtime-secretproviderclass.yaml
+    asserts:
+      - equal:
+          path: metadata.labels
+          value:
+            shared: global-loop
+            environment: production
+            component: loop-runtime
+            loop-specific: loop-only
+
+  - it: should keep Loop Runtime labels off the shared Key Vault SecretProviderClass
+    values: *values
+    set: *labels
+    template: secretproviderclass.yaml
+    asserts:
+      - equal:
+          path: metadata.labels
+          value:
+            shared: global-loop
+            environment: production
+
+  - it: should keep Loop Runtime labels off the API deployment
+    values: *values
+    set: *labels
+    template: api-deployment.yaml
+    asserts:
+      - notExists:
+          path: metadata.labels["loop-specific"]
+      - notExists:
+          path: spec.template.metadata.labels["loop-specific"]
+      - equal:
+          path: metadata.labels["api-specific"]
+          value: api-only

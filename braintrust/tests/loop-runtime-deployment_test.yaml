@@ -185,3 +185,60 @@ tests:
       - equal:
           path: spec.template.spec.containers[0].image
           value: test/loop-runtime:1234567
+
+  - it: should mount the sandbox client TLS from Key Vault with Azure workload identity
+    values:
+      - __fixtures__/base-values.yaml
+      - __fixtures__/azure-values.yaml
+      - __fixtures__/loop-runtime-azure-values.yaml
+    template: loop-runtime-deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.metadata.labels["azure.workload.identity/use"]
+          value: "true"
+      - notExists:
+          path: spec.template.metadata.labels["gke-workload-identity/use"]
+      - notExists:
+          path: spec.template.metadata.annotations["iam.gke.io/gcp-service-account"]
+      - matchRegex:
+          path: spec.template.metadata.annotations["checksum/sandbox-tls"]
+          pattern: "^[0-9a-f]{64}$"
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: sandbox-tls
+            csi:
+              driver: secrets-store.csi.k8s.io
+              readOnly: true
+              volumeAttributes:
+                secretProviderClass: braintrust-loop-runtime-sandbox-tls
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: AZURE_STORAGE_CONNECTION_STRING
+            valueFrom:
+              secretKeyRef:
+                name: braintrust-secrets
+                key: AZURE_STORAGE_CONNECTION_STRING
+
+  - it: should roll Loop Runtime pods when the Key Vault TLS secret names change
+    values:
+      - __fixtures__/base-values.yaml
+      - __fixtures__/azure-values.yaml
+      - __fixtures__/loop-runtime-azure-values.yaml
+    set:
+      loopRuntime.sandbox.azureKeyVaultTls.clientCertSecretName: bt-sandbox-client-cert-2
+    template: loop-runtime-deployment.yaml
+    asserts:
+      - notEqual:
+          path: spec.template.metadata.annotations["checksum/sandbox-tls"]
+          value: d4fdd47d2c428bb89dab11585a573e5db3a837f12f84731e166a2e7f7d58d855
+
+  - it: should not add the Key Vault TLS checksum on GKE
+    values:
+      - __fixtures__/base-values.yaml
+      - __fixtures__/loop-runtime-values.yaml
+    template: loop-runtime-deployment.yaml
+    asserts:
+      - notExists:
+          path: spec.template.metadata.annotations["checksum/sandbox-tls"]

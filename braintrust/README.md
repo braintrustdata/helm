@@ -20,12 +20,28 @@ The `braintrust-secrets` secret must contain the following keys:
 
 ## Optional: Loop Runtime
 
-Set `loopRuntime.enabled: true` to run Loop Runtime on GKE (`cloud: google`).
-On AWS it runs on ECS through the Terraform module. Sandboxes run on Sandbox
-Service workers in a separate GKE cluster; see
-[examples/gke-loop-runtime](examples/gke-loop-runtime/README.md). The Terraform
-outputs `gke_isolated_workers` and `loop_runtime_service_account` require GCP
-data-plane module v2.0.0 or newer.
+Set `loopRuntime.enabled: true` to run Loop Runtime on GKE (`cloud: google`)
+or AKS (`cloud: azure`). On AWS it runs on ECS through the Terraform module.
+Sandboxes run on Sandbox Service workers in a separate cluster.
+
+On GKE, see [examples/gke-loop-runtime](examples/gke-loop-runtime/README.md).
+The Terraform outputs `gke_isolated_workers` and `loop_runtime_service_account`
+require GCP data-plane module v2.0.0 or newer.
+
+On AKS, enable `create_sandbox_service` in the Azure data-plane Terraform module
+and merge its `loop_runtime_helm_values` output into your values:
+
+```bash
+terraform output -json loop_runtime_helm_values > loop-runtime-values.yaml
+helm upgrade braintrust oci://public.ecr.aws/braintrust/helm/braintrust \
+  --values helm-values.yaml --values loop-runtime-values.yaml
+```
+
+The output sets `loopRuntime.serviceAccount.azureClientId` and
+`loopRuntime.sandbox` (including `azureKeyVaultTls`). The cluster needs Workload
+Identity and the Azure Key Vault Secrets Store CSI driver, which the Terraform
+module enables, and `azure.keyVaultName`, `azure.tenantId`, and
+`objectStorage.azure` set as for the rest of the chart.
 
 ## Azure Key Vault Driver Integration
 

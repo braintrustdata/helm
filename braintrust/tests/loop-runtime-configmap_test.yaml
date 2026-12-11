@@ -191,21 +191,121 @@ tests:
     values: *values
     set:
       cloud: aws
-    asserts: &not-google
+    asserts: &unsupported-cloud
       - failedTemplate:
-          errorMessage: "loopRuntime.enabled requires cloud: google. On AWS, Loop Runtime runs on ECS through the Terraform module."
+          errorMessage: "loopRuntime.enabled requires cloud: google or azure. On AWS, Loop Runtime runs on ECS through the Terraform module."
 
-  - it: should reject Loop Runtime on Azure
+  - it: should render AKS storage
+    values: &azure-values
+      - __fixtures__/base-values.yaml
+      - __fixtures__/azure-values.yaml
+      - __fixtures__/loop-runtime-azure-values.yaml
+    set:
+      brainstore.locksBackend: objectStorage
+    asserts:
+      - equal:
+          path: data.AZURE_STORAGE_ACCOUNT_NAME
+          value: teststorageaccount
+      - equal:
+          path: data.BRAINSTORE_INDEX_URI
+          value: az://brainstore/brainstore/index
+      - equal:
+          path: data.BRAINSTORE_REALTIME_WAL_URI
+          value: az://brainstore/brainstore/wal
+      - equal:
+          path: data.BRAINSTORE_LOCKS_URI
+          value: az://brainstore/brainstore/locks
+      - equal:
+          path: data.BRAINSTORE_CODE_BUNDLE_URI
+          value: az://code-bundles
+
+  - it: should render GKE storage when the unused Azure storage map is null
     values: *values
     set:
-      cloud: azure
-    asserts: *not-google
+      objectStorage.azure: null
+    asserts:
+      - equal:
+          path: data.BRAINSTORE_INDEX_URI
+          value: gs://test-brainstore-bucket/brainstore/index
+      - equal:
+          path: data.BRAINSTORE_CODE_BUNDLE_URI
+          value: gs://test-api-bucket
+
+  - it: should render AKS storage when the unused Google storage map is null
+    values: *azure-values
+    set:
+      objectStorage.google: null
+    asserts:
+      - equal:
+          path: data.BRAINSTORE_INDEX_URI
+          value: az://brainstore/brainstore/index
+      - equal:
+          path: data.BRAINSTORE_CODE_BUNDLE_URI
+          value: az://code-bundles
+
+  - it: should require the Azure workload identity and Key Vault TLS secrets
+    values: *azure-values
+    set:
+      loopRuntime.serviceAccount.azureClientId: ""
+    asserts:
+      - failedTemplate:
+          errorMessage: "loopRuntime.serviceAccount.azureClientId is required"
+
+  - it: should require loopRuntime.sandbox.azureKeyVaultTls.clientCertSecretName
+    values: *azure-values
+    set:
+      loopRuntime.sandbox.azureKeyVaultTls.clientCertSecretName: ""
+    asserts:
+      - failedTemplate:
+          errorMessage: "loopRuntime.sandbox.azureKeyVaultTls.clientCertSecretName is required"
+
+  - it: should require loopRuntime.sandbox.azureKeyVaultTls.clientKeySecretName
+    values: *azure-values
+    set:
+      loopRuntime.sandbox.azureKeyVaultTls.clientKeySecretName: ""
+    asserts:
+      - failedTemplate:
+          errorMessage: "loopRuntime.sandbox.azureKeyVaultTls.clientKeySecretName is required"
+
+  - it: should require loopRuntime.sandbox.azureKeyVaultTls.serverCaSecretName
+    values: *azure-values
+    set:
+      loopRuntime.sandbox.azureKeyVaultTls.serverCaSecretName: ""
+    asserts:
+      - failedTemplate:
+          errorMessage: "loopRuntime.sandbox.azureKeyVaultTls.serverCaSecretName is required"
+
+  - it: should require the Azure Key Vault TLS secrets when the map is null
+    values: *azure-values
+    set:
+      loopRuntime.sandbox.azureKeyVaultTls: null
+    asserts:
+      - failedTemplate:
+          errorMessage: "loopRuntime.sandbox.azureKeyVaultTls.clientCertSecretName is required"
+
+  - it: should ignore a null Azure Key Vault TLS map on GKE
+    values: *values
+    set:
+      loopRuntime.sandbox.azureKeyVaultTls: null
+      loopRuntime.serviceAccount.azureClientId: null
+    asserts:
+      - equal:
+          path: data.BRAINSTORE_INDEX_URI
+          value: gs://test-brainstore-bucket/brainstore/index
+
+  - it: should reject a Secret Manager TLS reference on Azure
+    values: *azure-values
+    set:
+      loopRuntime.sandbox.clientTlsSecret: projects/p/secrets/s/versions/latest
+    asserts:
+      - failedTemplate:
+          errorMessage: "loopRuntime.sandbox.clientTlsSecret is not supported on azure; set loopRuntime.sandbox.azureKeyVaultTls instead"
 
   - it: should reject Loop Runtime without a cloud
     values: *values
     set:
       cloud: ""
-    asserts: *not-google
+    asserts: *unsupported-cloud
 
   - it: should reject a whitespace-only Google service account
     values: *values

@@ -13,10 +13,17 @@ metadata:
     {{- toYaml . | nindent 4 }}
   {{- end }}
   annotations:
+    {{- if eq .Values.cloud "azure" }}
+    service.beta.kubernetes.io/azure-load-balancer-internal: "true"
+    service.beta.kubernetes.io/azure-load-balancer-ipv4: {{ $egressGateway.address | quote }}
+    {{- else }}
     networking.gke.io/load-balancer-type: "Internal"
+    {{- end }}
 spec:
   type: LoadBalancer
+  {{- if ne .Values.cloud "azure" }}
   loadBalancerIP: {{ $egressGateway.address | quote }}
+  {{- end }}
   loadBalancerSourceRanges:
     {{- toYaml $egressGateway.sourceRanges | nindent 4 }}
   selector:
