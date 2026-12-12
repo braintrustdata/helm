@@ -183,3 +183,18 @@ to allow authorized sysadmins to inspect and terminate sandboxes.
 To shut down, set the worker release to `replicas: 0`, wait for the workers to
 drain, then disable `loopRuntime.enabled` and uninstall the worker release. Its
 pre-delete hook refuses to uninstall until workers drain.
+
+## Runtime storage permissions
+
+Apply the GCP Terraform configuration before enabling Loop Runtime, then set
+`loopRuntime.serviceAccount.googleServiceAccount` to the dedicated runtime account.
+The chart configures pods to use that Google account; Terraform owns the cloud
+IAM grants. The GCP data-plane module grants the runtime
+[`roles/storage.objectAdmin`](https://docs.cloud.google.com/storage/docs/access-control/iam-roles#standard-roles)
+on the deployment's Brainstore and API buckets.
+
+Usage accounting creates temporary markers at
+`brainstore/wal/active-writes/<wal-token>/usage_events:<org-id>/<marker-id>` in
+the Brainstore bucket. Custom IAM must allow the runtime to create and delete
+these markers, including object generations in versioned buckets, so writes can
+commit. Apply the corresponding Terraform configuration to update bucket permissions.
