@@ -6,3 +6,5 @@ type: application
 home: https://github.com/braintrustdata/helm
 sources:
   - https://github.com/braintrustdata/helm
+annotations:
+  braintrust.dev/sandbox-release: "{\"services_version\":\"v2.27.0\",\"worker_chart_url\":\"https://braintrust-cf-us-east-1.s3.amazonaws.com/sandbox-service/42e59f27045752bef1b1d480fdb9a279e610d7d6220b03b015efd15471bfc9a8/sandbox-service-0.1.0.tgz\",\"worker_chart_sha256\":\"42e59f27045752bef1b1d480fdb9a279e610d7d6220b03b015efd15471bfc9a8\",\"worker_image\":\"public.ecr.aws/braintrust/sandbox-service:071b960aaf256bda53370c4757f3010fbebb0f19\",\"guest_image\":\"public.ecr.aws/braintrust/codex-runtime@sha256:1398b0f9bcbc4bfa5bdb07c8f34c1e652c968e498e8b18570e6d3604a52ea0ca\",\"runtime_tag\":\"v2.27.0\",\"worker_node_recovery\":false}"

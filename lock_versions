@@ -3,85 +3,105 @@ import argparse
 import json
 from pathlib import Path
 import re
-from urllib.request import urlopen
 
 
 RELEASE_TAG = re.compile(r"v?[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?")
-RELEASE_BUCKET = "https://braintrust-cf-us-east-1.s3.amazonaws.com"
+LOCK_PATH = Path("VERSIONS.json")
 VALUES_PATH = Path("braintrust/values.yaml")
+CHART_PATH = Path("braintrust/Chart.yaml")
+ANNOTATION = "braintrust.dev/sandbox-release"
 
 
-def read_sandbox_release(version_tag):
-    import yaml
-
-    tag = "v" + version_tag.removeprefix("v")
-    with urlopen(f"{RELEASE_BUCKET}/braintrust-{tag}.yaml", timeout=30) as response:
-        return yaml.safe_load(response)["Outputs"]
-
-
-def sandbox_artifacts(outputs):
-    if "SandboxServiceChartUrl" not in outputs or "SandboxServiceHelmValues" not in outputs:
-        raise ValueError("Services release is missing Sandbox Service artifacts")
-    chart = outputs["SandboxServiceChartUrl"]["Value"]
-    values = outputs["SandboxServiceHelmValues"]["Value"]["Fn::Sub"]
-    if isinstance(values, list):
-        values = values[0]
-    # Match the Terraform release parser for unquoted numeric deployment tokens.
-    values = json.loads(re.sub(r"[$][{][^}]+[}]", "null", values))
-    worker = values["image"]
-    guest = values["prewarmTemplates"][0]["image"]
+def read_bundle(path):
+    bundle = json.loads(path.read_text())
+    checksum = bundle["worker_chart_sha256"]
     if not (
-        re.fullmatch(rf"{re.escape(RELEASE_BUCKET)}/sandbox-service/[0-9a-f]{{64}}/sandbox-service-[A-Za-z0-9._-]+[.]tgz", chart)
-        and re.fullmatch(r"public[.]ecr[.]aws/braintrust/sandbox-service[:@][^ /]+", worker)
-        and re.fullmatch(r"public[.]ecr[.]aws/braintrust/codex-runtime@sha256:[0-9a-f]{64}", guest)
+        RELEASE_TAG.fullmatch(bundle["services_version"])
+        and re.fullmatch(r"[0-9a-f]{64}", checksum)
+        and re.fullmatch(
+            rf"https://braintrust-cf-us-east-1[.]s3[.]amazonaws[.]com/sandbox-service/{checksum}/sandbox-service-[A-Za-z0-9._-]+[.]tgz",
+            bundle["worker_chart_url"],
+        )
+        and re.fullmatch(r"public[.]ecr[.]aws/braintrust/sandbox-service[:@][^ /]+", bundle["worker_image"])
+        and re.fullmatch(r"public[.]ecr[.]aws/braintrust/codex-runtime@sha256:[0-9a-f]{64}", bundle["guest_image"])
     ):
-        raise ValueError("Services release has invalid Sandbox Service artifacts")
-    return chart, worker, guest
+        raise ValueError("VERSIONS.json contains invalid Sandbox Service artifacts")
+    return bundle
 
 
-def lock_versions(content, version_tag, *, update_image_tags):
+def loop_values(content):
+    section = re.search(r"(?ms)^loopRuntime:\n.*?(?=^[A-Za-z_][\w-]*:|\Z)", content)
+    if section is None:
+        raise ValueError("Missing Loop Runtime values")
+    return section
+
+
+def image_tag(section):
+    tag = re.search(r"(?m)^    tag: (\S+)", section)
+    if tag is None:
+        raise ValueError("Missing Loop Runtime image tag")
+    return tag[1].strip("\"'")
+
+
+def lock_versions(content, version_tag, bundle, *, update_image_tags):
+    if RELEASE_TAG.fullmatch(version_tag) and version_tag.removeprefix("v") != bundle["services_version"].removeprefix("v"):
+        raise ValueError(f"Update VERSIONS.json with Sandbox Service artifacts for {version_tag}")
     if update_image_tags:
         content = re.sub(r"(?m)^( +tag: ).*", lambda match: match[1] + version_tag, content)
-    section = re.search(r"(?ms)^loopRuntime:\n.*?(?=^[A-Za-z_][\w-]*:|\Z)", content)
-    if section is None or not RELEASE_TAG.fullmatch(version_tag):
-        return content
-
-    loop_values = section[0]
-    if not re.search(r"(?m)^  sandboxServiceChart:", loop_values):
-        return content
-
-    artifacts = sandbox_artifacts(read_sandbox_release(version_tag))
-
-    if not re.search(r"(?m)^  sandboxServiceImage:", loop_values):
-        loop_values = loop_values.replace("  sandboxServiceChart:", '  sandboxServiceImage: ""\n  sandboxServiceChart:', 1)
-    for field, value in zip(("  sandboxServiceChart", "  sandboxServiceImage", "    image"), artifacts):
-        loop_values, count = re.subn(
-            rf"(?m)^{field}: .*", lambda _: f'{field}: "{value}"', loop_values,
-        )
+    section = loop_values(content)
+    loop = section[0]
+    if not re.search(r"(?m)^  sandboxServiceImage:", loop):
+        loop = loop.replace("  sandboxServiceChart:", '  sandboxServiceImage: ""\n  sandboxServiceChart:', 1)
+    fields = {
+        "  sandboxServiceChart": "worker_chart_url",
+        "  sandboxServiceImage": "worker_image",
+        "    image": "guest_image",
+    }
+    for field, key in fields.items():
+        loop, count = re.subn(rf"(?m)^{field}: .*", lambda _: f'{field}: "{bundle[key]}"', loop)
         if count != 1:
             raise ValueError(f"Expected exactly one {field.strip()} entry in Loop Runtime values")
-    return content[:section.start()] + loop_values + content[section.end():]
+    return content[:section.start()] + loop + content[section.end():]
+
+
+def lock_chart(chart, values, bundle):
+    loop = loop_values(values)[0]
+    metadata = {
+        **bundle,
+        "runtime_tag": image_tag(loop),
+        "worker_node_recovery": bool(re.search(r"(?m)^    kubernetesAuth:", loop)),
+    }
+    annotation = f"  {ANNOTATION}: {json.dumps(json.dumps(metadata, separators=(',', ':')))}"
+    chart, count = re.subn(rf"(?m)^  {re.escape(ANNOTATION)}: .*", lambda _: annotation, chart)
+    if count:
+        return chart
+    if re.search(r"(?m)^annotations:\s*$", chart):
+        return chart.replace("annotations:\n", f"annotations:\n{annotation}\n", 1)
+    return chart.rstrip() + f"\nannotations:\n{annotation}\n"
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Lock Helm images and sandbox artifacts to a services release.")
+    parser = argparse.ArgumentParser(description="Lock Helm images and sandbox artifacts from VERSIONS.json.")
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("version_tag", nargs="?", help="Services image tag")
-    mode.add_argument("--current", action="store_true", help="Sync the sandbox bundle for the current Loop Runtime tag")
+    mode.add_argument("--current", action="store_true", help="Refresh the sandbox bundle for the current tag")
+    mode.add_argument("--check", action="store_true", help="Verify chart values and OCI metadata match the lock")
     args = parser.parse_args()
-
-    content = VALUES_PATH.read_text()
     try:
-        if args.current:
-            import yaml
-
-            version_tag = str(yaml.safe_load(content).get("loopRuntime", {}).get("image", {}).get("tag", ""))
+        bundle = read_bundle(LOCK_PATH)
+        values = VALUES_PATH.read_text()
+        chart = CHART_PATH.read_text()
+        tag = args.version_tag or image_tag(loop_values(values)[0])
+        locked_values = lock_versions(values, tag, bundle, update_image_tags=args.version_tag is not None)
+        locked_chart = lock_chart(chart, locked_values, bundle)
+        if args.check:
+            if values != locked_values or chart != locked_chart:
+                raise ValueError("Chart values or OCI metadata differ from VERSIONS.json. Run ./lock_versions --current")
         else:
-            version_tag = args.version_tag
-        content = lock_versions(content, version_tag, update_image_tags=not args.current)
-    except (ImportError, IndexError, KeyError, TypeError, ValueError, OSError) as error:
+            VALUES_PATH.write_text(locked_values)
+            CHART_PATH.write_text(locked_chart)
+    except (KeyError, TypeError, ValueError, OSError) as error:
         parser.exit(1, f"Could not lock Helm sandbox artifacts: {error}\n")
-    VALUES_PATH.write_text(content)
 
 
 if __name__ == "__main__":
