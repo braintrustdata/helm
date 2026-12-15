@@ -106,7 +106,7 @@ These constraints apply to customers migrating from Data Plane 1.x to 2.0. New d
 
 ### Brainstore ConfigMap Consistency
 
-The four brainstore configmaps (`brainstore-reader-configmap.yaml`, `brainstore-writer-configmap.yaml`, `brainstore-fastreader-configmap.yaml`, `brainstore-automationwriter-configmap.yaml`) must have identical environment variable logic for `BRAINSTORE_RESPONSE_CACHE_URI`, `BRAINSTORE_CODE_BUNDLE_URI`, `BRAINSTORE_ASYNC_SCORING_OBJECTS`, and `BRAINSTORE_LOG_AUTOMATIONS_OBJECTS`. If you modify one, you must update all four.
+All four Brainstore roles (reader, writer, fastreader, automationwriter) render their ConfigMap from `braintrust.brainstore.configmap` in `_brainstore-configmap.tpl` and their Deployment from `braintrust.brainstore.deployment` in `_brainstore-deployment.tpl`. Change shared logic, including `BRAINSTORE_RESPONSE_CACHE_URI`, `BRAINSTORE_CODE_BUNDLE_URI`, `BRAINSTORE_ASYNC_SCORING_OBJECTS`, and `BRAINSTORE_LOG_AUTOMATIONS_OBJECTS`, in those defines, not in the role files. Role-only settings stay in the role files: `BRAINSTORE_WRITER_LOOP_CONFIG` in the writer and automation writer ConfigMaps, and the automation writer's guard, defaults merge, probe port, and Azure disk condition. Keep one `brainstore-<role>-{configmap,deployment}.yaml` file per role: the pod checksum and pod-template fingerprint helpers render those files by name. The checksum hashes each ConfigMap's rendered text, so any whitespace change in the ConfigMap define restarts every Brainstore pod on upgrade.
 
 ### Brainstore Automation Writer loop config
 
