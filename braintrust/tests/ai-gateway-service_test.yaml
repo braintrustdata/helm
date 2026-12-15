@@ -2,20 +2,30 @@ suite: test AI gateway service template
 templates:
   - ai-gateway-service.yaml
 tests:
-  - it: should not render when ai-gateway is disabled
+  - it: should render by default, because the gateway is required
     values:
       - __fixtures__/base-values.yaml
     release:
       namespace: "braintrust"
     asserts:
       - hasDocuments:
-          count: 0
+          count: 1
+
+  - it: should render when retained values set enabled and useGateway to false
+    values:
+      - __fixtures__/base-values.yaml
+    set:
+      aiGateway.enabled: false
+      aiGateway.useGateway: false
+    release:
+      namespace: "braintrust"
+    asserts:
+      - hasDocuments:
+          count: 1
 
   - it: should render ai-gateway service when enabled
     values:
       - __fixtures__/base-values.yaml
-    set:
-      aiGateway.enabled: true
     release:
       namespace: "braintrust"
     asserts:
@@ -41,7 +51,6 @@ tests:
     values:
       - __fixtures__/base-values.yaml
     set:
-      aiGateway.enabled: true
       aiGateway.labels.component: "ai-gateway"
       global.labels.environment: "production"
     release:

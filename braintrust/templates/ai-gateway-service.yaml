@@ -1,4 +1,4 @@
-{{- if (.Values.aiGateway | default dict).enabled }}
+{{- include "braintrust.aiGateway.validate" . }}
 ---
 apiVersion: v1
 kind: Service
@@ -22,4 +22,3 @@ spec:
       port: {{ .Values.aiGateway.service.port }}
       targetPort: {{ .Values.aiGateway.service.port }}
   type: {{ .Values.aiGateway.service.type }}
-{{- end }}
