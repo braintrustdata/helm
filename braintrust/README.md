@@ -37,6 +37,12 @@ not export the tag, set `loopRuntime.image.tag` to match yourself. After
 Terraform finishes, apply the overlay **last** to the existing application
 release on the application cluster.
 
+Because the overlay is applied last, its tag overrides this chart's default. A
+chart upgrade alone does not move Loop Runtime. Keep
+`sandbox_service_version_tag` on the same release as this chart's API and
+Brainstore images. On each chart upgrade, update it, apply Terraform and
+regenerate the overlay.
+
 ```bash
 terraform output -json loop_runtime_helm_values > loop-runtime-values.yaml
 helm upgrade braintrust oci://public.ecr.aws/braintrust/helm/braintrust \
