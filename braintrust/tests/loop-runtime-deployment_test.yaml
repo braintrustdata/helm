@@ -212,14 +212,12 @@ tests:
               readOnly: true
               volumeAttributes:
                 secretProviderClass: braintrust-loop-runtime-sandbox-tls
-      - contains:
+      # Loop Runtime reads Blob Storage with its workload identity.
+      - notContains:
           path: spec.template.spec.containers[0].env
+          any: true
           content:
             name: AZURE_STORAGE_CONNECTION_STRING
-            valueFrom:
-              secretKeyRef:
-                name: braintrust-secrets
-                key: AZURE_STORAGE_CONNECTION_STRING
 
   - it: should roll Loop Runtime pods when the Key Vault TLS secret names change
     values: *azure

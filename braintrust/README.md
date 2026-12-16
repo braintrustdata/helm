@@ -30,9 +30,12 @@ require GCP data-plane module v2.0.0 or newer.
 
 On AKS, use a version of the [Azure Terraform module](https://github.com/braintrustdata/terraform-azure-braintrust-data-plane)
 that exports `loopRuntime.sandbox.azureKeyVaultTls.keyVaultName`. Enable
-`create_sandbox_service` and match `sandbox_service_version_tag` to the chart's
-`loopRuntime.image.tag`. After Terraform finishes, apply the overlay **last**
-to the existing application release on the application cluster.
+`create_sandbox_service` and set `sandbox_service_version_tag` to the Braintrust
+release to run. The overlay sets `loopRuntime.image.tag` to the same release, so
+Loop Runtime and the workers stay on one version. If your module version does
+not export the tag, set `loopRuntime.image.tag` to match yourself. After
+Terraform finishes, apply the overlay **last** to the existing application
+release on the application cluster.
 
 ```bash
 terraform output -json loop_runtime_helm_values > loop-runtime-values.yaml
@@ -42,9 +45,10 @@ helm upgrade braintrust oci://public.ecr.aws/braintrust/helm/braintrust \
 ```
 
 - Use namespace `braintrust` and service account `braintrust-loop-runtime` for
-  the module-managed identity. The overlay supplies the Loop client ID, worker
-  endpoint, sandbox image and internal egress settings. Use `loopRuntime.replicas`
-  for scaling on AKS. The chart's Loop autoscaler requires GKE.
+  the module-managed identity. The overlay supplies the Loop client ID, runtime
+  image tag, worker endpoint, sandbox image and internal egress settings. Use
+  `loopRuntime.replicas` for scaling on AKS. The chart's Loop autoscaler
+  requires GKE.
 - Keep `azure.tenantId`, `objectStorage.azure` and the application vault
   (`azure.keyVaultName`) in the base values. The overlay selects a **separate
   sandbox vault**. Its CSI mount reads the client certificate, client key and
