@@ -33,6 +33,12 @@ tests:
     template: secretproviderclass.yaml
     asserts:
       - equal:
+          path: spec.parameters.keyvaultName
+          value: test-keyvault
+      - equal:
+          path: spec.parameters.clientID
+          value: test-client-id
+      - equal:
           path: metadata.labels
           value:
             shared: global-loop

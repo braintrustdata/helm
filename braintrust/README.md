@@ -28,20 +28,34 @@ On GKE, see [examples/gke-loop-runtime](examples/gke-loop-runtime/README.md).
 The Terraform outputs `gke_isolated_workers` and `loop_runtime_service_account`
 require GCP data-plane module v2.0.0 or newer.
 
-On AKS, enable `create_sandbox_service` in the Azure data-plane Terraform module
-and merge its `loop_runtime_helm_values` output into your values:
+On AKS, use a version of the [Azure Terraform module](https://github.com/braintrustdata/terraform-azure-braintrust-data-plane)
+that exports `loopRuntime.sandbox.azureKeyVaultTls.keyVaultName`. Enable
+`create_sandbox_service` and match `sandbox_service_version_tag` to the chart's
+`loopRuntime.image.tag`. After Terraform finishes, apply the overlay **last**
+to the existing application release on the application cluster.
 
 ```bash
 terraform output -json loop_runtime_helm_values > loop-runtime-values.yaml
 helm upgrade braintrust oci://public.ecr.aws/braintrust/helm/braintrust \
+  --namespace braintrust --version "<chart-version>" \
   --values helm-values.yaml --values loop-runtime-values.yaml
 ```
 
-The output sets `loopRuntime.serviceAccount.azureClientId` and
-`loopRuntime.sandbox` (including `azureKeyVaultTls`). The cluster needs Workload
-Identity and the Azure Key Vault Secrets Store CSI driver, which the Terraform
-module enables, and `azure.keyVaultName`, `azure.tenantId`, and
-`objectStorage.azure` set as for the rest of the chart.
+- Use namespace `braintrust` and service account `braintrust-loop-runtime` for
+  the module-managed identity. The overlay supplies the Loop client ID, worker
+  endpoint, sandbox image and internal egress settings. Use `loopRuntime.replicas`
+  for scaling on AKS. The chart's Loop autoscaler requires GKE.
+- Keep `azure.tenantId`, `objectStorage.azure` and the application vault
+  (`azure.keyVaultName`) in the base values. The overlay selects a **separate
+  sandbox vault**. Its CSI mount reads the client certificate, client key and
+  server CA using Loop's workload identity. The application and sandbox clusters
+  need private network and DNS access to that vault.
+- The application cluster needs Workload Identity and the Azure Key Vault CSI
+  driver even if you supply `braintrust-secrets` yourself. In that case,
+  `azure.enableAzureKeyVaultDriver: false` disables only the application sync.
+- If upgrading an earlier preview, regenerate the overlay. Missing sandbox vault
+  names and application vault reuse fail validation. Reapply the updated overlay
+  after draining or resuming workers so Loop follows the Terraform setting.
 
 ## Azure Key Vault Driver Integration
 

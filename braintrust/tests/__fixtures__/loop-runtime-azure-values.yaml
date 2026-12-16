@@ -10,6 +10,7 @@ loopRuntime:
   sandbox:
     dnsUrl: "https://workers.sandbox.internal:9400"
     azureKeyVaultTls:
+      keyVaultName: "test-sandbox-pki"
       clientCertSecretName: "bt-sandbox-client-cert"
       clientKeySecretName: "bt-sandbox-client-key"
       serverCaSecretName: "bt-sandbox-server-ca"

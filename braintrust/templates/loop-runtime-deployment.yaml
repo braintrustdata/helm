@@ -41,8 +41,8 @@ spec:
       annotations:
         checksum/config: {{ include (print $.Template.BasePath "/loop-runtime-configmap.yaml") . | sha256sum }}
         {{- if $azure }}
-        {{- /* The CSI volume reads Key Vault only at pod start. */}}
-        checksum/sandbox-tls: {{ dict "keyVaultName" .Values.azure.keyVaultName "tenantId" .Values.azure.tenantId "clientId" .Values.loopRuntime.serviceAccount.azureClientId "secrets" .Values.loopRuntime.sandbox.azureKeyVaultTls | toJson | sha256sum }}
+        {{- /* Roll on sandbox vault, secret reference or workload identity changes. */}}
+        checksum/sandbox-tls: {{ dict "tenantId" .Values.azure.tenantId "clientId" .Values.loopRuntime.serviceAccount.azureClientId "tls" .Values.loopRuntime.sandbox.azureKeyVaultTls | toJson | sha256sum }}
         {{- else }}
         iam.gke.io/gcp-service-account: {{ .Values.loopRuntime.serviceAccount.googleServiceAccount }}
         {{- end }}

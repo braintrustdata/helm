@@ -398,3 +398,51 @@ tests:
     asserts:
       - failedTemplate:
           errorMessage: "loopRuntime.sandbox.egressGateway.sourceRanges is required"
+
+  - it: should identify the missing Azure setting when azure is empty
+    values: *azure-values
+    set:
+      azure: null
+    asserts:
+      - failedTemplate:
+          errorMessage: "azure.tenantId is required"
+
+  - it: should identify the missing Azure setting when azure.keyVaultName is empty
+    values: *azure-values
+    set:
+      azure.keyVaultName: ""
+    asserts:
+      - failedTemplate:
+          errorMessage: "azure.keyVaultName is required"
+
+  - it: should identify the missing Azure setting when objectStorage is empty
+    values: *azure-values
+    set:
+      objectStorage: null
+    asserts:
+      - failedTemplate:
+          errorMessage: "objectStorage.azure.brainstoreContainer is required"
+
+  - it: should identify the missing Azure setting when objectStorage.azure is empty
+    values: *azure-values
+    set:
+      objectStorage.azure: null
+    asserts:
+      - failedTemplate:
+          errorMessage: "objectStorage.azure.brainstoreContainer is required"
+
+  - it: should identify the missing Azure setting when objectStorage.azure.storageAccountName is empty
+    values: *azure-values
+    set:
+      objectStorage.azure.storageAccountName: ""
+    asserts:
+      - failedTemplate:
+          errorMessage: "objectStorage.azure.storageAccountName is required"
+
+  - it: should identify the missing Azure setting when objectStorage.azure.codeBundleContainer is empty
+    values: *azure-values
+    set:
+      objectStorage.azure.codeBundleContainer: ""
+    asserts:
+      - failedTemplate:
+          errorMessage: "objectStorage.azure.codeBundleContainer is required"

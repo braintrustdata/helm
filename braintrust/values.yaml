@@ -358,15 +358,15 @@ loopRuntime:
     timeoutSeconds: 5
     failureThreshold: 3
     successThreshold: 1
-  # Values come from Terraform output gke_isolated_workers.
+  # Terraform outputs: gke_isolated_workers on Google or loop_runtime_helm_values on Azure.
   sandbox:
     # Secret Manager version populated by the automatic infrastructure bootstrap.
     # Empty uses an existing sandbox-client-tls Kubernetes Secret.
     clientTlsSecret: ""
-    # Azure: Key Vault secrets in azure.keyVaultName holding the sandbox client
-    # certificate, key, and server CA. Values come from Terraform output
-    # loop_runtime_helm_values.
+    # Azure: the dedicated sandbox vault and three client TLS secrets.
+    # Keep application secrets in the separate azure.keyVaultName vault.
     azureKeyVaultTls:
+      keyVaultName: ""
       clientCertSecretName: ""
       clientKeySecretName: ""
       serverCaSecretName: ""

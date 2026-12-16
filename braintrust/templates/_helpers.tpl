@@ -205,16 +205,24 @@ predates Loop Runtime have no loopRuntime map, which means disabled.
   "loopRuntime.sandbox.egressGateway.url" $egress.url
 -}}
 {{- if $azure -}}
+{{- $config := .Values.azure | default dict -}}
+{{- $storage := (.Values.objectStorage | default dict).azure | default dict -}}
 {{- $tls := $sandbox.azureKeyVaultTls | default dict -}}
+{{- if not (kindIs "map" $tls) -}}
+{{- fail "loopRuntime.sandbox.azureKeyVaultTls must be a map" -}}
+{{- end -}}
+{{- $_ := set $required "loopRuntime.sandbox.azureKeyVaultTls.keyVaultName" $tls.keyVaultName -}}
 {{- $_ := set $required "loopRuntime.serviceAccount.azureClientId" $runtime.serviceAccount.azureClientId -}}
 {{- $_ := set $required "loopRuntime.sandbox.azureKeyVaultTls.clientCertSecretName" $tls.clientCertSecretName -}}
 {{- $_ := set $required "loopRuntime.sandbox.azureKeyVaultTls.clientKeySecretName" $tls.clientKeySecretName -}}
 {{- $_ := set $required "loopRuntime.sandbox.azureKeyVaultTls.serverCaSecretName" $tls.serverCaSecretName -}}
-{{- $_ := set $required "azure.keyVaultName" .Values.azure.keyVaultName -}}
-{{- $_ := set $required "azure.tenantId" .Values.azure.tenantId -}}
-{{- $_ := set $required "objectStorage.azure.storageAccountName" .Values.objectStorage.azure.storageAccountName -}}
-{{- $_ := set $required "objectStorage.azure.brainstoreContainer" .Values.objectStorage.azure.brainstoreContainer -}}
-{{- $_ := set $required "objectStorage.azure.codeBundleContainer" .Values.objectStorage.azure.codeBundleContainer -}}
+{{- if $config.enableAzureKeyVaultDriver -}}
+{{- $_ := set $required "azure.keyVaultName" $config.keyVaultName -}}
+{{- end -}}
+{{- $_ := set $required "azure.tenantId" $config.tenantId -}}
+{{- $_ := set $required "objectStorage.azure.storageAccountName" $storage.storageAccountName -}}
+{{- $_ := set $required "objectStorage.azure.brainstoreContainer" $storage.brainstoreContainer -}}
+{{- $_ := set $required "objectStorage.azure.codeBundleContainer" $storage.codeBundleContainer -}}
 {{- else -}}
 {{- $_ := required "objectStorage.google.brainstoreBucket is required" .Values.objectStorage.google.brainstoreBucket -}}
 {{- $_ := required "objectStorage.google.apiBucket is required" .Values.objectStorage.google.apiBucket -}}
@@ -223,6 +231,15 @@ predates Loop Runtime have no loopRuntime map, which means disabled.
 {{- range $path, $value := $required -}}
 {{- if or (not (kindIs "string" $value)) (eq (trim (toString $value)) "") -}}
 {{- fail (printf "%s is required" $path) -}}
+{{- end -}}
+{{- end -}}
+{{- if $azure -}}
+{{- $vault := $sandbox.azureKeyVaultTls.keyVaultName -}}
+{{- if or (not (regexMatch "^[A-Za-z][A-Za-z0-9-]{1,22}[A-Za-z0-9]$" $vault)) (contains "--" $vault) -}}
+{{- fail "loopRuntime.sandbox.azureKeyVaultTls.keyVaultName must be a valid Azure Key Vault name" -}}
+{{- end -}}
+{{- if eq (lower $vault) (lower (.Values.azure.keyVaultName | default "" | toString | trim)) -}}
+{{- fail "loopRuntime.sandbox.azureKeyVaultTls.keyVaultName must differ from azure.keyVaultName" -}}
 {{- end -}}
 {{- end -}}
 {{- if not $egress.sourceRanges -}}
@@ -241,6 +258,9 @@ predates Loop Runtime have no loopRuntime map, which means disabled.
 {{- end -}}
 {{- if and (include "braintrust.loopRuntime.enabled" .) $config.enabled -}}
 {{- include "braintrust.loopRuntime.validate" . -}}
+{{- if eq .Values.cloud "azure" -}}
+{{- fail "loopRuntime.autoscaling requires GKE. On Azure, set loopRuntime.replicas instead." -}}
+{{- end -}}
 {{- if not (.Capabilities.APIVersions.Has "autoscaling.gke.io/v1beta1") -}}
 {{- fail "loopRuntime.autoscaling requires the AutoscalingMetric API (autoscaling.gke.io/v1beta1). For helm template, pass --api-versions=autoscaling.gke.io/v1beta1." -}}
 {{- end -}}
