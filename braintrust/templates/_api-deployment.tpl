@@ -202,17 +202,32 @@ spec:
               value: {{ $customCAPath | quote }}
             {{- end }}
             {{- $useGatewayVerifier := and (not .migrationJob) ($root.Values.aiGateway | default dict).enabled }}
-            {{- if $useGatewayVerifier }}
+            {{- $hasExistingGatewayVerifier := false }}
+            {{- range $api.extraEnvVars }}
+            {{- if and $useGatewayVerifier (eq .name "GATEWAY_USAGE_SIGNING_PUBLIC_KEY") }}
+            {{- if or .valueFrom (trim (toString (.value | default ""))) }}
+            {{- $hasExistingGatewayVerifier = true }}
+            {{- $existingVerifier := set (deepCopy .) "name" "BRAINTRUST_EXISTING_GATEWAY_USAGE_PUBLIC_KEY" }}
+            {{- toYaml (list $existingVerifier) | nindent 12 }}
+            {{- end }}
+            {{- else }}
+            {{- toYaml (list .) | nindent 12 }}
+            {{- end }}
+            {{- end }}
+            {{- if and $useGatewayVerifier $hasExistingGatewayVerifier }}
+            - name: BRAINTRUST_MANAGED_GATEWAY_USAGE_PUBLIC_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: braintrust-gateway-usage
+                  key: GATEWAY_USAGE_SIGNING_PUBLIC_KEY
+            - name: GATEWAY_USAGE_SIGNING_PUBLIC_KEY
+              value: "$(BRAINTRUST_EXISTING_GATEWAY_USAGE_PUBLIC_KEY),$(BRAINTRUST_MANAGED_GATEWAY_USAGE_PUBLIC_KEY)"
+            {{- else if $useGatewayVerifier }}
             - name: GATEWAY_USAGE_SIGNING_PUBLIC_KEY
               valueFrom:
                 secretKeyRef:
                   name: braintrust-gateway-usage
                   key: GATEWAY_USAGE_SIGNING_PUBLIC_KEY
-            {{- end }}
-            {{- range $api.extraEnvVars }}
-            {{- if or (not $useGatewayVerifier) (ne .name "GATEWAY_USAGE_SIGNING_PUBLIC_KEY") }}
-            {{- toYaml (list .) | nindent 12 }}
-            {{- end }}
             {{- end }}
             {{- if dig "autoscaling" "enabled" false $api }}
             - name: ENABLE_PROMETHEUS_METRICS

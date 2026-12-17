@@ -306,6 +306,8 @@ The Secret supplies `GATEWAY_USAGE_SIGNING_PUBLIC_KEY` and the native signer ent
 The Gateway needs a workload identity with permission to sign. For AKS Workload
 Identity, the Gateway pod needs `azure.workload.identity/use: "true"` and its
 service account needs the `azure.workload.identity/client-id` annotation.
+Existing signer entries in `aiGateway.extraEnvVars` take precedence. The API adds
+the provisioned public key to any existing verifier in `api.extraEnvVars`.
 Use images that support the selected signer. Private usage writes require
 `global.orgName` or `global.allowedOrgIds`.
 

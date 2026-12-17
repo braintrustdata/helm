@@ -49,7 +49,7 @@ tests:
                 name: braintrust-gateway-usage
                 key: GATEWAY_USAGE_SIGNING_PUBLIC_KEY
 
-  - it: should override a pool's old verifier with the Gateway usage Secret
+  - it: should add the managed verifier to a pool's existing verifier
     template: api-deployment.yaml
     values:
       - __fixtures__/base-values.yaml
@@ -72,11 +72,48 @@ tests:
       - contains:
           path: spec.template.spec.containers[0].env
           content:
-            name: GATEWAY_USAGE_SIGNING_PUBLIC_KEY
+            name: BRAINTRUST_MANAGED_GATEWAY_USAGE_PUBLIC_KEY
             valueFrom:
               secretKeyRef:
                 name: braintrust-gateway-usage
                 key: GATEWAY_USAGE_SIGNING_PUBLIC_KEY
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: BRAINTRUST_EXISTING_GATEWAY_USAGE_PUBLIC_KEY
+            value: old-public-key
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: GATEWAY_USAGE_SIGNING_PUBLIC_KEY
+            value: "$(BRAINTRUST_EXISTING_GATEWAY_USAGE_PUBLIC_KEY),$(BRAINTRUST_MANAGED_GATEWAY_USAGE_PUBLIC_KEY)"
+
+  - it: should append the managed verifier when the existing verifier comes from a Secret
+    template: api-deployment.yaml
+    values:
+      - __fixtures__/base-values.yaml
+    set:
+      aiGateway.enabled: true
+      api.extraEnvVars:
+        - name: GATEWAY_USAGE_SIGNING_PUBLIC_KEY
+          valueFrom:
+            secretKeyRef:
+              name: existing-verifier
+              key: public-key
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: BRAINTRUST_EXISTING_GATEWAY_USAGE_PUBLIC_KEY
+            valueFrom:
+              secretKeyRef:
+                name: existing-verifier
+                key: public-key
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: GATEWAY_USAGE_SIGNING_PUBLIC_KEY
+            value: "$(BRAINTRUST_EXISTING_GATEWAY_USAGE_PUBLIC_KEY),$(BRAINTRUST_MANAGED_GATEWAY_USAGE_PUBLIC_KEY)"
 
   - it: should retain hosted verifier configuration on an API-only release
     template: api-deployment.yaml

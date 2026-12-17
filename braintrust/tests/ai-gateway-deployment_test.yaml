@@ -126,7 +126,31 @@ tests:
                 name: braintrust-gateway-usage
                 key: GATEWAY_USAGE_SIGNING_AZURE_KEY_ID
 
-  - it: should use the native Secret while dropping old signer environment entries
+  - it: should retain a legacy AWS signer Secret without enabling the default signer
+    template: ai-gateway-deployment.yaml
+    values:
+      - __fixtures__/base-values.yaml
+    set:
+      aiGateway.enabled: true
+      aiGateway.extraEnvVars:
+        - name: GATEWAY_USAGE_LOCAL_SIGNING_KEY_ARN
+          valueFrom:
+            secretKeyRef:
+              name: old-signer
+              key: arn
+    asserts:
+      - notExists:
+          path: spec.template.spec.containers[0].env[?(@.name == "GATEWAY_USAGE_SIGNING_KEY_ARN")]
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: GATEWAY_USAGE_LOCAL_SIGNING_KEY_ARN
+            valueFrom:
+              secretKeyRef:
+                name: old-signer
+                key: arn
+
+  - it: should retain an explicit GCP signing key version
     template: ai-gateway-deployment.yaml
     values:
       - __fixtures__/base-values.yaml
@@ -134,37 +158,14 @@ tests:
       cloud: google
       aiGateway.enabled: true
       aiGateway.extraEnvVars:
-        - name: GATEWAY_USAGE_SIGNING_KEY_ARN
-          value: old-aws-key
-        - name: GATEWAY_USAGE_LOCAL_SIGNING_KEY_ARN
-          valueFrom:
-            secretKeyRef:
-              name: old-signer
-              key: arn
         - name: GATEWAY_USAGE_SIGNING_GCP_KEY_VERSION
           value: old-google-key
-        - name: GATEWAY_USAGE_SIGNING_AZURE_KEY_ID
-          value: old-azure-key
     asserts:
-      - notExists:
-          path: spec.template.spec.containers[0].env[?(@.name == "GATEWAY_USAGE_SIGNING_KEY_ARN")]
-      - notExists:
-          path: spec.template.spec.containers[0].env[?(@.name == "GATEWAY_USAGE_LOCAL_SIGNING_KEY_ARN")]
-      - notExists:
-          path: spec.template.spec.containers[0].env[?(@.name == "GATEWAY_USAGE_SIGNING_AZURE_KEY_ID")]
-      - notContains:
-          path: spec.template.spec.containers[0].env
-          content:
-            name: GATEWAY_USAGE_SIGNING_GCP_KEY_VERSION
-            value: old-google-key
       - contains:
           path: spec.template.spec.containers[0].env
           content:
             name: GATEWAY_USAGE_SIGNING_GCP_KEY_VERSION
-            valueFrom:
-              secretKeyRef:
-                name: braintrust-gateway-usage
-                key: GATEWAY_USAGE_SIGNING_GCP_KEY_VERSION
+            value: old-google-key
 
   - it: should include extraEnvVars when provided
     template: ai-gateway-deployment.yaml
