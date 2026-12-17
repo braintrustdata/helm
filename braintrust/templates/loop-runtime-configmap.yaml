@@ -1,6 +1,15 @@
 {{- include "braintrust.loopRuntime.validate" . -}}
 {{- if include "braintrust.loopRuntime.enabled" . -}}
-{{- $bucket := printf "gs://%s" .Values.objectStorage.google.brainstoreBucket -}}
+{{- $azure := eq .Values.cloud "azure" -}}
+{{- $bucket := "" -}}
+{{- $codeBundle := "" -}}
+{{- if $azure -}}
+{{- $bucket = printf "az://%s" .Values.objectStorage.azure.brainstoreContainer -}}
+{{- $codeBundle = printf "az://%s" .Values.objectStorage.azure.codeBundleContainer -}}
+{{- else -}}
+{{- $bucket = printf "gs://%s" .Values.objectStorage.google.brainstoreBucket -}}
+{{- $codeBundle = printf "gs://%s" .Values.objectStorage.google.apiBucket -}}
+{{- end -}}
 {{- $sandbox := .Values.loopRuntime.sandbox -}}
 {{- $autoscaling := include "braintrust.loopRuntime.autoscaling" . | fromYaml -}}
 apiVersion: v1
@@ -33,9 +42,12 @@ data:
   LOOP_RUNTIME_AI_PROXY_URL: {{ include "braintrust.apiAiProxyInternalUrl" . | quote }}
   LOOP_RUNTIME_BRAINSTORE_READER_URL: "http://{{ .Values.brainstore.fastreader.service.name | default .Values.brainstore.fastreader.name }}.{{ include "braintrust.namespace" . }}:{{ .Values.brainstore.fastreader.service.port }}"
   BRAINSTORE_VERBOSE: "1"
+  {{- if $azure }}
+  AZURE_STORAGE_ACCOUNT_NAME: {{ .Values.objectStorage.azure.storageAccountName | quote }}
+  {{- end }}
   BRAINSTORE_INDEX_URI: "{{ $bucket }}/brainstore/index"
   BRAINSTORE_REALTIME_WAL_URI: "{{ $bucket }}/brainstore/wal"
-  BRAINSTORE_CODE_BUNDLE_URI: "gs://{{ .Values.objectStorage.google.apiBucket }}"
+  BRAINSTORE_CODE_BUNDLE_URI: {{ $codeBundle | quote }}
   BRAINSTORE_CACHE_DIR: /mnt/tmp/brainstore
   BRAINSTORE_OBJECT_STORE_CACHE_FILE_SIZE: 5Gi
   BRAINSTORE_OBJECT_STORE_CACHE_MEMORY_LIMIT: 256Mi
