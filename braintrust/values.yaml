@@ -310,7 +310,7 @@ loopRuntime:
     tag: v2.29.0
     pullPolicy: IfNotPresent
   # Separate worker chart, pinned with this release for the Terraform installer.
-  sandboxServiceChart: "https://braintrust-cf-us-east-1.s3.amazonaws.com/sandbox-service/062fbf5e1090e1f624eda6d6f9dfe7af05921e3d90a6405d330feb7866775ad2/sandbox-service-0.1.0.tgz"
+  sandboxServiceChart: "https://braintrust-cf-us-east-1.s3.amazonaws.com/sandbox-service/df3419f86af831dcd3193df0bb02498286e9a80653a898c2969543358e241f03/sandbox-service-0.1.0.tgz"
   # Requires the same GKE custom-metrics prerequisites as api.autoscaling.
   # Without the application metric, the HPA cannot perform metric-driven scaling.
   autoscaling:
@@ -367,7 +367,7 @@ loopRuntime:
       address: ""
       sourceRanges: []
       url: ""
-    image: "public.ecr.aws/braintrust/codex-runtime@sha256:490ab364fd6a787f73957d3d46bc5e173fb418c47d53bcf7a2d3afba8b419049"
+    image: "public.ecr.aws/braintrust/codex-runtime@sha256:4ef87976bff73780bd4a6c8ee8d2a3d2a1c76ccacee434d88d41636f8496d7c6"
     vcpuCount: 1
     memoryMib: 2048
   extraEnvVars: []
