@@ -293,8 +293,8 @@ When `aiGateway.enabled` is true, the chart reads the native signer for `cloud`
 and the API verification key from the `braintrust-gateway-usage` Secret.
 Complete infrastructure provisioning before installing or upgrading the chart
 so the Gateway has a workload identity with signing permission and the Secret
-exists in the release namespace. The [EKS signing bootstrap](../examples/eks-gateway-signing)
-provisions these resources for an existing EKS cluster.
+exists in the release namespace. The [external EKS Terraform example](https://github.com/braintrustdata/terraform-aws-braintrust-data-plane/tree/main/examples/braintrust-data-plane-external-eks-quarantine)
+provisions the signing resources on the apply that configures the EKS cluster.
 
 Use Gateway and API images that support signed usage with the chosen provider.
 For private usage writes, set `global.orgName` or `global.allowedOrgIds`.
