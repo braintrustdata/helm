@@ -94,21 +94,17 @@ tests:
         - name: GATEWAY_USAGE_SIGNING_KEY_ARN
           value: arn:aws:kms:us-east-1:123456789012:key/caller-signer
     asserts:
-      - lengthEqual:
-          path: spec.template.spec.containers[0].env
-          count: 5
+      - notExists:
+          path: spec.template.spec.containers[0].env[?(@.name == "GATEWAY_USAGE_LOCAL_SIGNING_KEY_ARN")]
+      - notExists:
+          path: spec.template.spec.containers[0].env[?(@.name == "GATEWAY_USAGE_SIGNING_GCP_KEY_VERSION")]
       - contains:
           path: spec.template.spec.containers[0].env
           content:
             name: GATEWAY_USAGE_SIGNING_KEY_ARN
             value: arn:aws:kms:us-east-1:123456789012:key/caller-signer
-      - contains:
-          path: spec.template.spec.containers[0].env
-          content:
-            name: GATEWAY_USAGE_LOCAL_SIGNING_KEY_ARN
-            value: arn:aws:kms:us-east-1:123456789012:key/caller-signer
 
-  - it: should reuse a required local AWS signer reference for the hosted AWS setting
+  - it: should keep a local AWS signer reference without adding the hosted setting
     template: ai-gateway-deployment.yaml
     values:
       - __fixtures__/base-values.yaml
@@ -124,10 +120,12 @@ tests:
     asserts:
       - notExists:
           path: spec.template.spec.containers[0].env[?(@.name == "GATEWAY_USAGE_SIGNING_AZURE_KEY_ID")]
+      - notExists:
+          path: spec.template.spec.containers[0].env[?(@.name == "GATEWAY_USAGE_SIGNING_KEY_ARN")]
       - contains:
           path: spec.template.spec.containers[0].env
           content:
-            name: GATEWAY_USAGE_SIGNING_KEY_ARN
+            name: GATEWAY_USAGE_LOCAL_SIGNING_KEY_ARN
             valueFrom:
               secretKeyRef:
                 name: caller-managed-signer

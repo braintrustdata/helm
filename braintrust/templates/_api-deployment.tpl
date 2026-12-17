@@ -202,8 +202,7 @@ spec:
               value: {{ $customCAPath | quote }}
             {{- end }}
             {{- if and (not .migrationJob) ($root.Values.aiGateway | default dict).enabled }}
-            {{- $verificationOverrides := include "braintrust.gatewayUsageOverrides" (dict "extraEnvVars" $api.extraEnvVars "names" (list "GATEWAY_USAGE_SIGNING_PUBLIC_KEY")) | fromYaml }}
-            {{- if not $verificationOverrides }}
+            {{- if not (include "braintrust.hasGatewayUsageEnv" (dict "extraEnvVars" $api.extraEnvVars "names" (list "GATEWAY_USAGE_SIGNING_PUBLIC_KEY"))) }}
             - name: GATEWAY_USAGE_SIGNING_PUBLIC_KEY
               valueFrom:
                 secretKeyRef:

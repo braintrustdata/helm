@@ -289,31 +289,15 @@ When enabled for a pool, that pool's `replicas` setting is ignored and the HPA c
 
 ## AI Gateway usage signing
 
-When `aiGateway.enabled` is true, the Gateway and API require signing
-configuration. Before installing or upgrading, create `braintrust-gateway-usage`
-in the release namespace with `GATEWAY_USAGE_SIGNING_PUBLIC_KEY` (the base64-encoded
-DER SPKI public key) and the signer entry for your `cloud` value.
-
-| `cloud` | Secret entry | Value |
-| --- | --- | --- |
-| `aws` or unset | `GATEWAY_USAGE_SIGNING_KEY_ARN` | AWS KMS RSA `SIGN_VERIFY` key ARN |
-| `google` | `GATEWAY_USAGE_SIGNING_GCP_KEY_VERSION` | `projects/<project>/locations/<location>/keyRings/<ring>/cryptoKeys/<key>/cryptoKeyVersions/<version>` |
-| `azure` | `GATEWAY_USAGE_SIGNING_AZURE_KEY_ID` | `https://<vault>.vault.azure.net/keys/<key>/<version>` |
-
-Grant the Gateway workload identity permission to sign with RS256. On GKE, the
-Gateway uses Application Default Credentials. On AKS with Workload Identity,
-set `azure.workload.identity/client-id` in `aiGateway.annotations.serviceaccount`
-and `azure.workload.identity/use` to `"true"` in `aiGateway.podLabels`.
-On EKS, the [signing bootstrap](../examples/eks-gateway-signing) can provision
-the key, Pod Identity and Secret for an existing cluster.
+When `aiGateway.enabled` is true, the chart reads the native signer for `cloud`
+and the API verification key from the `braintrust-gateway-usage` Secret.
+Complete infrastructure provisioning before installing or upgrading the chart
+so the Gateway has a workload identity with signing permission and the Secret
+exists in the release namespace. The [EKS signing bootstrap](../examples/eks-gateway-signing)
+provisions these resources for an existing EKS cluster.
 
 Use Gateway and API images that support signed usage with the chosen provider.
 For private usage writes, set `global.orgName` or `global.allowedOrgIds`.
-
-Explicit entries in `aiGateway.extraEnvVars` and `api.extraEnvVars` take precedence
-over the Secret defaults. When rotating a key, roll the API with both public keys
-in its comma-separated trust list before switching the Gateway. Restart the
-affected pods after changing values in a referenced Secret.
 
 ## AI Gateway Autoscaling
 

@@ -19,6 +19,6 @@ Set `namespace` to the release's namespace and `gateway_service_account_name` to
 the chart's `aiGateway.serviceAccount.name` if either differs from the defaults.
 Then deploy or upgrade the Helm release with `aiGateway.enabled=true`.
 
-For Gateway service accounts that already have an IAM role, retain that identity
-and use the [caller-managed signing setup](../../braintrust/README.md#ai-gateway-usage-signing).
-During an upgrade, preserve any existing trusted signer through the rollout.
+Use the bootstrap for a Gateway service account that needs a Pod Identity
+association. During an upgrade, preserve any existing trusted signer through
+the rollout.

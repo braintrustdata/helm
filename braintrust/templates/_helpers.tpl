@@ -151,9 +151,9 @@ http://{{ .Values.aiGateway.service.name | default .Values.aiGateway.name }}.{{ 
 {{- (.Values.aiGateway.serviceAccount | default dict).name | default "braintrust-ai-gateway" -}}
 {{- end -}}
 
-{{/* Explicit signing configuration can supply values or required Kubernetes references. */}}
-{{- define "braintrust.gatewayUsageOverrides" -}}
-{{- $overrides := dict -}}
+{{/* Check for signing settings already supplied through the regular environment list. */}}
+{{- define "braintrust.hasGatewayUsageEnv" -}}
+{{- $configured := false -}}
 {{- range .extraEnvVars -}}
   {{- if has .name $.names -}}
     {{- if not (or (trim (toString (.value | default ""))) .valueFrom) -}}
@@ -165,10 +165,10 @@ http://{{ .Values.aiGateway.service.name | default .Values.aiGateway.name }}.{{ 
         {{- fail (printf "%s requires a non-optional valueFrom reference" $name) -}}
       {{- end -}}
     {{- end -}}
-    {{- $_ := set $overrides .name . -}}
+    {{- $configured = true -}}
   {{- end -}}
 {{- end -}}
-{{- toYaml $overrides -}}
+{{- if $configured -}}true{{- end -}}
 {{- end -}}
 
 {{/*
