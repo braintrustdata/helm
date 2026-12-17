@@ -20,6 +20,9 @@ tests:
           path: data.PRIMARY_ORG_NAME
           value: ""
       - equal:
+          path: data.API_DEPLOYMENT_TYPE
+          value: "helm"
+      - equal:
           path: data.BRAINTRUST_LEGACY_IDS
           value: "true"
       - equal:
