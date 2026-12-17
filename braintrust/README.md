@@ -289,19 +289,25 @@ When enabled for a pool, that pool's `replicas` setting is ignored and the HPA c
 
 ## AI Gateway usage signing
 
-When `aiGateway.enabled` is true, the chart reads the native signer for `cloud`
-and the API verification key from the `braintrust-gateway-usage` Secret.
-Complete infrastructure provisioning before installing or upgrading the chart
-so the Gateway has a workload identity with signing permission and the Secret
-exists in the release namespace. The [external EKS Terraform example](https://github.com/braintrustdata/terraform-aws-braintrust-data-plane/tree/main/examples/braintrust-data-plane-external-eks-quarantine)
-provisions the signing resources on the apply that configures the EKS cluster.
+When `aiGateway.enabled` is true, the Gateway and API read signing configuration
+from `braintrust-gateway-usage` in the pods' namespace. That is `global.namespace`
+when `global.createNamespace` is enabled, otherwise the Helm release namespace.
+The [external EKS Terraform example](https://github.com/braintrustdata/terraform-aws-braintrust-data-plane/tree/main/examples/braintrust-data-plane-external-eks-quarantine)
+provisions the Secret and signing identity during cluster setup.
 
-Before upgrading a release that provided signing settings in environment overrides,
-make sure the signing Secret is present. The enabled Gateway and API serving
-pods use the Secret during the rollout.
+The Secret supplies `GATEWAY_USAGE_SIGNING_PUBLIC_KEY` and the native signer entry.
 
-Use Gateway and API images that support signed usage with the chosen provider.
-For private usage writes, set `global.orgName` or `global.allowedOrgIds`.
+| `cloud` | Signer entry |
+| --- | --- |
+| `aws` or unset | `GATEWAY_USAGE_SIGNING_KEY_ARN` |
+| `google` | `GATEWAY_USAGE_SIGNING_GCP_KEY_VERSION` |
+| `azure` | `GATEWAY_USAGE_SIGNING_AZURE_KEY_ID` |
+
+The Gateway needs a workload identity with permission to sign. For AKS Workload
+Identity, the Gateway pod needs `azure.workload.identity/use: "true"` and its
+service account needs the `azure.workload.identity/client-id` annotation.
+Use images that support the selected signer. Private usage writes require
+`global.orgName` or `global.allowedOrgIds`.
 
 ## AI Gateway Autoscaling
 
