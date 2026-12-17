@@ -88,6 +88,7 @@ tests:
     values:
       - __fixtures__/base-values.yaml
     set:
+      cloud: google
       aiGateway.enabled: true
       aiGateway.extraEnvVars:
         - name: GATEWAY_USAGE_SIGNING_KEY_ARN
@@ -107,6 +108,97 @@ tests:
             name: GATEWAY_USAGE_LOCAL_SIGNING_KEY_ARN
             value: arn:aws:kms:us-east-1:123456789012:key/caller-signer
 
+  - it: should require the native signer Secret entry on GKE
+    template: ai-gateway-deployment.yaml
+    values:
+      - __fixtures__/base-values.yaml
+    set:
+      cloud: google
+      aiGateway.enabled: true
+      aiGateway.extraEnvVars: null
+    asserts:
+      - notExists:
+          path: spec.template.spec.containers[0].env[?(@.name == "GATEWAY_USAGE_LOCAL_SIGNING_KEY_ARN")]
+      - notExists:
+          path: spec.template.spec.containers[0].env[?(@.name == "GATEWAY_USAGE_SIGNING_KEY_ARN")]
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: GATEWAY_USAGE_SIGNING_GCP_KEY_VERSION
+            valueFrom:
+              secretKeyRef:
+                name: braintrust-gateway-usage
+                key: GATEWAY_USAGE_SIGNING_GCP_KEY_VERSION
+
+  - it: should require the native signer Secret entry on AKS
+    template: ai-gateway-deployment.yaml
+    values:
+      - __fixtures__/base-values.yaml
+    set:
+      cloud: azure
+      aiGateway.enabled: true
+    asserts:
+      - notExists:
+          path: spec.template.spec.containers[0].env[?(@.name == "GATEWAY_USAGE_LOCAL_SIGNING_KEY_ARN")]
+      - notExists:
+          path: spec.template.spec.containers[0].env[?(@.name == "GATEWAY_USAGE_SIGNING_KEY_ARN")]
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: GATEWAY_USAGE_SIGNING_AZURE_KEY_ID
+            valueFrom:
+              secretKeyRef:
+                name: braintrust-gateway-usage
+                key: GATEWAY_USAGE_SIGNING_AZURE_KEY_ID
+
+  - it: should use a Google Cloud signer without AWS key requirements
+    template: ai-gateway-deployment.yaml
+    values:
+      - __fixtures__/base-values.yaml
+    set:
+      cloud: google
+      aiGateway.enabled: true
+      aiGateway.extraEnvVars:
+        - name: GATEWAY_USAGE_SIGNING_GCP_KEY_VERSION
+          value: projects/test/locations/us/keyRings/test/cryptoKeys/gateway/cryptoKeyVersions/1
+    asserts:
+      - notExists:
+          path: spec.template.spec.containers[0].env[?(@.name == "GATEWAY_USAGE_LOCAL_SIGNING_KEY_ARN")]
+      - notExists:
+          path: spec.template.spec.containers[0].env[?(@.name == "GATEWAY_USAGE_SIGNING_KEY_ARN")]
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: GATEWAY_USAGE_SIGNING_GCP_KEY_VERSION
+            value: projects/test/locations/us/keyRings/test/cryptoKeys/gateway/cryptoKeyVersions/1
+
+  - it: should use an Azure signer from a required Secret without AWS key requirements
+    template: ai-gateway-deployment.yaml
+    values:
+      - __fixtures__/base-values.yaml
+    set:
+      cloud: aws
+      aiGateway.enabled: true
+      aiGateway.extraEnvVars:
+        - name: GATEWAY_USAGE_SIGNING_AZURE_KEY_ID
+          valueFrom:
+            secretKeyRef:
+              name: caller-managed-signer
+              key: GATEWAY_USAGE_SIGNING_AZURE_KEY_ID
+    asserts:
+      - notExists:
+          path: spec.template.spec.containers[0].env[?(@.name == "GATEWAY_USAGE_LOCAL_SIGNING_KEY_ARN")]
+      - notExists:
+          path: spec.template.spec.containers[0].env[?(@.name == "GATEWAY_USAGE_SIGNING_KEY_ARN")]
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: GATEWAY_USAGE_SIGNING_AZURE_KEY_ID
+            valueFrom:
+              secretKeyRef:
+                name: caller-managed-signer
+                key: GATEWAY_USAGE_SIGNING_AZURE_KEY_ID
+
   - it: should reject an empty explicit signer
     template: ai-gateway-deployment.yaml
     values:
@@ -119,6 +211,23 @@ tests:
     asserts:
       - failedTemplate:
           errorMessage: GATEWAY_USAGE_SIGNING_KEY_ARN requires a value or a required valueFrom reference
+
+  - it: should reject an optional Secret reference for a native signer
+    template: ai-gateway-deployment.yaml
+    values:
+      - __fixtures__/base-values.yaml
+    set:
+      aiGateway.enabled: true
+      aiGateway.extraEnvVars:
+        - name: GATEWAY_USAGE_SIGNING_GCP_KEY_VERSION
+          valueFrom:
+            secretKeyRef:
+              name: caller-managed-signer
+              key: version
+              optional: true
+    asserts:
+      - failedTemplate:
+          errorMessage: GATEWAY_USAGE_SIGNING_GCP_KEY_VERSION requires a non-optional valueFrom reference
 
   - it: should include extraEnvVars when provided
     template: ai-gateway-deployment.yaml

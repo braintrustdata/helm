@@ -98,20 +98,29 @@ spec:
                 secretKeyRef:
                   name: braintrust-secrets
                   key: BRAINSTORE_LICENSE_KEY
-            {{- $signingEnvNames := list "GATEWAY_USAGE_LOCAL_SIGNING_KEY_ARN" "GATEWAY_USAGE_SIGNING_KEY_ARN" }}
-            {{- $signingOverrides := include "braintrust.gatewayUsageOverrides" (dict "extraEnvVars" .Values.aiGateway.extraEnvVars "names" $signingEnvNames) | fromYaml }}
-            {{- range $signingEnvNames }}
-            {{- if not (hasKey $signingOverrides .) }}
-            {{- if $signingOverrides }}
-            {{- $source := first (values $signingOverrides) }}
-            {{- $entry := set (deepCopy $source) "name" . }}
-            {{- toYaml (list $entry) | nindent 12 }}
-            {{- else }}
+            {{- $awsNames := list "GATEWAY_USAGE_SIGNING_KEY_ARN" "GATEWAY_USAGE_LOCAL_SIGNING_KEY_ARN" }}
+            {{- $gcpName := "GATEWAY_USAGE_SIGNING_GCP_KEY_VERSION" }}
+            {{- $azureName := "GATEWAY_USAGE_SIGNING_AZURE_KEY_ID" }}
+            {{- $signingNames := concat $awsNames (list $gcpName $azureName) }}
+            {{- $overrides := include "braintrust.gatewayUsageOverrides" (dict "extraEnvVars" .Values.aiGateway.extraEnvVars "names" $signingNames) | fromYaml }}
+            {{- if not $overrides }}
+            {{- $nativeNames := dict "google" (list $gcpName) "azure" (list $azureName) }}
+            {{- $envNames := get $nativeNames (.Values.cloud | default "aws") | default $awsNames }}
+            {{- range $envNames }}
             - name: {{ . }}
               valueFrom:
                 secretKeyRef:
                   name: braintrust-gateway-usage
-                  key: GATEWAY_USAGE_SIGNING_KEY_ARN
+                  key: {{ first $envNames }}
+            {{- end }}
+            {{- else }}
+            {{- $awsOverrides := pick $overrides (first $awsNames) (last $awsNames) }}
+            {{- if eq (len $awsOverrides) 1 }}
+            {{- range $awsNames }}
+            {{- if not (hasKey $awsOverrides .) }}
+            {{- $entry := set (deepCopy (first (values $awsOverrides))) "name" . }}
+            {{- toYaml (list $entry) | nindent 12 }}
+            {{- end }}
             {{- end }}
             {{- end }}
             {{- end }}

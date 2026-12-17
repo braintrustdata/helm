@@ -289,32 +289,31 @@ When enabled for a pool, that pool's `replicas` setting is ignored and the HPA c
 
 ## AI Gateway usage signing
 
-Usage signing is required whenever the chart deploys the AI Gateway. By default,
-the Gateway and API pods require a `braintrust-gateway-usage` Secret in the Helm
-release namespace. Supply both entries before installing or upgrading an enabled
-Gateway. Their values are the KMS key ARN and its base64-encoded DER SPKI public key.
+When `aiGateway.enabled` is true, the Gateway and API require signing
+configuration. Before installing or upgrading, create `braintrust-gateway-usage`
+in the release namespace with `GATEWAY_USAGE_SIGNING_PUBLIC_KEY` (the base64-encoded
+DER SPKI public key) and the signer entry for your `cloud` value.
 
-```yaml
-apiVersion: v1
-kind: Secret
-metadata:
-  name: braintrust-gateway-usage
-type: Opaque
-stringData:
-  GATEWAY_USAGE_SIGNING_KEY_ARN: "<RSA signing key ARN>"
-  GATEWAY_USAGE_SIGNING_PUBLIC_KEY: "<base64-encoded public key>"
-```
+| `cloud` | Secret entry | Value |
+| --- | --- | --- |
+| `aws` or unset | `GATEWAY_USAGE_SIGNING_KEY_ARN` | AWS KMS RSA `SIGN_VERIFY` key ARN |
+| `google` | `GATEWAY_USAGE_SIGNING_GCP_KEY_VERSION` | `projects/<project>/locations/<location>/keyRings/<ring>/cryptoKeys/<key>/cryptoKeyVersions/<version>` |
+| `azure` | `GATEWAY_USAGE_SIGNING_AZURE_KEY_ID` | `https://<vault>.vault.azure.net/keys/<key>/<version>` |
 
-Provision an AWS KMS RSA key with `SIGN_VERIFY` usage and give the Gateway pod's
-AWS identity `kms:Sign` on that key using RS256. Use a Gateway and API image that
-supports signed usage. The private signer requires a named organization or
-`global.allowedOrgIds`. The KMS private key stays in AWS KMS.
+Grant the Gateway workload identity permission to sign with RS256. On GKE, the
+Gateway uses Application Default Credentials. On AKS with Workload Identity,
+set `azure.workload.identity/client-id` in `aiGateway.annotations.serviceaccount`
+and `azure.workload.identity/use` to `"true"` in `aiGateway.podLabels`.
+On EKS, the [signing bootstrap](../examples/eks-gateway-signing) can provision
+the key, Pod Identity and Secret for an existing cluster.
 
-Alternatively, set a signer in `aiGateway.extraEnvVars` and the matching
-`GATEWAY_USAGE_SIGNING_PUBLIC_KEY` in `api.extraEnvVars`. When rotating the key,
-roll the API with both public keys in its comma-separated trust list before
-switching the Gateway to the new key. Restart the affected pods after changing
-values in a referenced Secret.
+Use Gateway and API images that support signed usage with the chosen provider.
+For private usage writes, set `global.orgName` or `global.allowedOrgIds`.
+
+Explicit entries in `aiGateway.extraEnvVars` and `api.extraEnvVars` take precedence
+over the Secret defaults. When rotating a key, roll the API with both public keys
+in its comma-separated trust list before switching the Gateway. Restart the
+affected pods after changing values in a referenced Secret.
 
 ## AI Gateway Autoscaling
 
