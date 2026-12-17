@@ -151,6 +151,26 @@ http://{{ .Values.aiGateway.service.name | default .Values.aiGateway.name }}.{{ 
 {{- (.Values.aiGateway.serviceAccount | default dict).name | default "braintrust-ai-gateway" -}}
 {{- end -}}
 
+{{/* Explicit signing configuration can supply values or required Kubernetes references. */}}
+{{- define "braintrust.gatewayUsageOverrides" -}}
+{{- $overrides := dict -}}
+{{- range .extraEnvVars -}}
+  {{- if has .name $.names -}}
+    {{- if not (or (trim (toString (.value | default ""))) .valueFrom) -}}
+      {{- fail (printf "%s requires a value or a required valueFrom reference" .name) -}}
+    {{- end -}}
+    {{- $name := .name -}}
+    {{- range (.valueFrom | default dict) -}}
+      {{- if .optional -}}
+        {{- fail (printf "%s requires a non-optional valueFrom reference" $name) -}}
+      {{- end -}}
+    {{- end -}}
+    {{- $_ := set $overrides .name . -}}
+  {{- end -}}
+{{- end -}}
+{{- toYaml $overrides -}}
+{{- end -}}
+
 {{/*
 Whether Loop Runtime is enabled. Values reused from a chart release that
 predates Loop Runtime have no loopRuntime map, which means disabled.

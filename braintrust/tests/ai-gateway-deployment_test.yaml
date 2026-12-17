@@ -66,6 +66,59 @@ tests:
               secretKeyRef:
                 name: braintrust-secrets
                 key: BRAINSTORE_LICENSE_KEY
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: GATEWAY_USAGE_LOCAL_SIGNING_KEY_ARN
+            valueFrom:
+              secretKeyRef:
+                name: braintrust-gateway-usage
+                key: GATEWAY_USAGE_SIGNING_KEY_ARN
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: GATEWAY_USAGE_SIGNING_KEY_ARN
+            valueFrom:
+              secretKeyRef:
+                name: braintrust-gateway-usage
+                key: GATEWAY_USAGE_SIGNING_KEY_ARN
+
+  - it: should keep an explicit Gateway signing key in preference to chart defaults
+    template: ai-gateway-deployment.yaml
+    values:
+      - __fixtures__/base-values.yaml
+    set:
+      aiGateway.enabled: true
+      aiGateway.extraEnvVars:
+        - name: GATEWAY_USAGE_SIGNING_KEY_ARN
+          value: arn:aws:kms:us-east-1:123456789012:key/caller-signer
+    asserts:
+      - lengthEqual:
+          path: spec.template.spec.containers[0].env
+          count: 5
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: GATEWAY_USAGE_SIGNING_KEY_ARN
+            value: arn:aws:kms:us-east-1:123456789012:key/caller-signer
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: GATEWAY_USAGE_LOCAL_SIGNING_KEY_ARN
+            value: arn:aws:kms:us-east-1:123456789012:key/caller-signer
+
+  - it: should reject an empty explicit signer
+    template: ai-gateway-deployment.yaml
+    values:
+      - __fixtures__/base-values.yaml
+    set:
+      aiGateway.enabled: true
+      aiGateway.extraEnvVars:
+        - name: GATEWAY_USAGE_SIGNING_KEY_ARN
+          value: ""
+    asserts:
+      - failedTemplate:
+          errorMessage: GATEWAY_USAGE_SIGNING_KEY_ARN requires a value or a required valueFrom reference
 
   - it: should include extraEnvVars when provided
     template: ai-gateway-deployment.yaml

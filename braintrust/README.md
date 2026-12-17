@@ -287,6 +287,35 @@ api:
 
 When enabled for a pool, that pool's `replicas` setting is ignored and the HPA controls the replica count. With `api.workloadIsolation.enabled`, ingest and background pools inherit these settings and can override `minReplicas` / `maxReplicas` under `api.workloadIsolation.<pool>.autoscaling`.
 
+## AI Gateway usage signing
+
+Usage signing is required whenever the chart deploys the AI Gateway. By default,
+the Gateway and API pods require a `braintrust-gateway-usage` Secret in the Helm
+release namespace. Supply both entries before installing or upgrading an enabled
+Gateway. Their values are the KMS key ARN and its base64-encoded DER SPKI public key.
+
+```yaml
+apiVersion: v1
+kind: Secret
+metadata:
+  name: braintrust-gateway-usage
+type: Opaque
+stringData:
+  GATEWAY_USAGE_SIGNING_KEY_ARN: "<RSA signing key ARN>"
+  GATEWAY_USAGE_SIGNING_PUBLIC_KEY: "<base64-encoded public key>"
+```
+
+Provision an AWS KMS RSA key with `SIGN_VERIFY` usage and give the Gateway pod's
+AWS identity `kms:Sign` on that key using RS256. Use a Gateway and API image that
+supports signed usage. The private signer requires a named organization or
+`global.allowedOrgIds`. The KMS private key stays in AWS KMS.
+
+Alternatively, set a signer in `aiGateway.extraEnvVars` and the matching
+`GATEWAY_USAGE_SIGNING_PUBLIC_KEY` in `api.extraEnvVars`. When rotating the key,
+roll the API with both public keys in its comma-separated trust list before
+switching the Gateway to the new key. Restart the affected pods after changing
+values in a referenced Secret.
+
 ## AI Gateway Autoscaling
 
 The AI Gateway autoscales by default at 70% CPU and 75% memory, the same as the AWS module. `minReplicas` defaults to `aiGateway.replicas` (2) and `maxReplicas` to the larger of 6 and `minReplicas`, so a custom `replicas` count is kept as the floor. It needs metrics-server, which GKE and AKS include; without it the gateway stays at `minReplicas`. Set `aiGateway.autoscaling.enabled: false` to use a fixed `aiGateway.replicas`.

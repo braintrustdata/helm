@@ -24,6 +24,76 @@ tests:
       - equal:
           path: spec.template.spec.containers[0].imagePullPolicy
           value: IfNotPresent
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: GATEWAY_USAGE_SIGNING_PUBLIC_KEY
+            valueFrom:
+              secretKeyRef:
+                name: braintrust-gateway-usage
+                key: GATEWAY_USAGE_SIGNING_PUBLIC_KEY
+
+  - it: should require the Gateway usage verification key when the Gateway is deployed
+    template: api-deployment.yaml
+    values:
+      - __fixtures__/base-values.yaml
+    set:
+      aiGateway.enabled: true
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: GATEWAY_USAGE_SIGNING_PUBLIC_KEY
+            valueFrom:
+              secretKeyRef:
+                name: braintrust-gateway-usage
+                key: GATEWAY_USAGE_SIGNING_PUBLIC_KEY
+
+  - it: should keep a pool's explicit Gateway usage verification key
+    template: api-deployment.yaml
+    values:
+      - __fixtures__/base-values.yaml
+    set:
+      aiGateway.enabled: true
+      api.workloadIsolation.enabled: true
+      api.workloadIsolation.ingest.extraEnvVars:
+        - name: GATEWAY_USAGE_SIGNING_PUBLIC_KEY
+          value: caller-public-key
+    documentIndex: 1
+    asserts:
+      - equal:
+          path: metadata.name
+          value: braintrust-api-ingest
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: GATEWAY_USAGE_SIGNING_PUBLIC_KEY
+            value: caller-public-key
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: GATEWAY_USAGE_SIGNING_PUBLIC_KEY
+            valueFrom:
+              secretKeyRef:
+                name: braintrust-gateway-usage
+                key: GATEWAY_USAGE_SIGNING_PUBLIC_KEY
+
+  - it: should reject an optional explicit verifier
+    template: api-deployment.yaml
+    values:
+      - __fixtures__/base-values.yaml
+    set:
+      aiGateway.enabled: true
+      api.extraEnvVars:
+        - name: GATEWAY_USAGE_SIGNING_PUBLIC_KEY
+          valueFrom:
+            secretKeyRef:
+              name: custom-gateway-usage
+              key: public-key
+              optional: true
+    asserts:
+      - failedTemplate:
+          errorMessage: GATEWAY_USAGE_SIGNING_PUBLIC_KEY requires a non-optional valueFrom reference
 
   - it: should use correct namespace from helper when createNamespace is false
     template: api-deployment.yaml

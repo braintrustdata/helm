@@ -98,6 +98,23 @@ spec:
                 secretKeyRef:
                   name: braintrust-secrets
                   key: BRAINSTORE_LICENSE_KEY
+            {{- $signingEnvNames := list "GATEWAY_USAGE_LOCAL_SIGNING_KEY_ARN" "GATEWAY_USAGE_SIGNING_KEY_ARN" }}
+            {{- $signingOverrides := include "braintrust.gatewayUsageOverrides" (dict "extraEnvVars" .Values.aiGateway.extraEnvVars "names" $signingEnvNames) | fromYaml }}
+            {{- range $signingEnvNames }}
+            {{- if not (hasKey $signingOverrides .) }}
+            {{- if $signingOverrides }}
+            {{- $source := first (values $signingOverrides) }}
+            {{- $entry := set (deepCopy $source) "name" . }}
+            {{- toYaml (list $entry) | nindent 12 }}
+            {{- else }}
+            - name: {{ . }}
+              valueFrom:
+                secretKeyRef:
+                  name: braintrust-gateway-usage
+                  key: GATEWAY_USAGE_SIGNING_KEY_ARN
+            {{- end }}
+            {{- end }}
+            {{- end }}
             {{- if .Values.aiGateway.extraEnvVars }}
             {{- toYaml .Values.aiGateway.extraEnvVars | nindent 12 }}
             {{- end }}
