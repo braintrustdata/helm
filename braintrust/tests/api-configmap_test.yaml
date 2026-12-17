@@ -443,26 +443,15 @@ tests:
           path: data.SKIP_PG_FOR_BRAINSTORE_OBJECTS
           value: "include:project_logs:abc123"
 
-  - it: should not include GATEWAY_URL when aiGateway useGateway is false
+  - it: should set GATEWAY_URL by default
     values:
       - __fixtures__/base-values.yaml
     release:
       namespace: "braintrust"
     asserts:
-      - isNull:
+      - equal:
           path: data.GATEWAY_URL
-
-  - it: should not include GATEWAY_URL when aiGateway is deployed but useGateway is false
-    values:
-      - __fixtures__/base-values.yaml
-    set:
-      aiGateway.enabled: true
-      aiGateway.useGateway: false
-    release:
-      namespace: "braintrust"
-    asserts:
-      - isNull:
-          path: data.GATEWAY_URL
+          value: "http://braintrust-ai-gateway.braintrust:8080"
 
   - it: should set GATEWAY_URL when aiGateway useGateway is true
     values:

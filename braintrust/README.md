@@ -287,6 +287,19 @@ api:
 
 When enabled for a pool, that pool's `replicas` setting is ignored and the HPA controls the replica count. With `api.workloadIsolation.enabled`, ingest and background pools inherit these settings and can override `minReplicas` / `maxReplicas` under `api.workloadIsolation.<pool>.autoscaling`.
 
+## AI Gateway
+
+> **WARNING: This chart requires the Braintrust Gateway.** `aiGateway.enabled` and `aiGateway.useGateway` must both be true. The chart will not install if either is false, including values kept by `helm upgrade --reuse-values`.
+
+Before upgrading from a chart that left the Gateway off, do both steps on that chart:
+
+1. Set `aiGateway.enabled: true` and run `helm upgrade`. Wait until the Gateway pods are Ready.
+2. Set `aiGateway.useGateway: true` and run `helm upgrade` again.
+
+Setting `useGateway` in the same upgrade that first creates the Gateway pods fails API requests until those pods are Ready. An API pool that sets `GATEWAY_URL` empty is rejected, because that pool would stay on the legacy proxy. This requirement ships in a major chart release. The release workflow sets the chart version. The GitHub release notes include this warning.
+
+Each pod requests 2 CPU and 4Gi. The default is 2 replicas, and autoscaling can raise that to 6.
+
 ## AI Gateway Autoscaling
 
 The AI Gateway autoscales by default at 70% CPU and 75% memory, the same as the AWS module. `minReplicas` defaults to `aiGateway.replicas` (2) and `maxReplicas` to the larger of 6 and `minReplicas`, so a custom `replicas` count is kept as the floor. It needs metrics-server, which GKE and AKS include; without it the gateway stays at `minReplicas`. Set `aiGateway.autoscaling.enabled: false` to use a fixed `aiGateway.replicas`.

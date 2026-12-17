@@ -226,6 +226,13 @@ jobs:
           # Get the current release notes
           gh release view $CHART_VERSION --json body --jq .body > current_notes.md
 
+          # Chart-level upgrade warning. Prepend it so the published release
+          # leads with the requirement instead of generated commit notes.
+          if [ -s "$CHART_PATH/UPGRADE.md" ]; then
+            { cat "$CHART_PATH/UPGRADE.md"; echo; cat current_notes.md; } > release_notes.md
+            mv release_notes.md current_notes.md
+          fi
+
           # Add Braintrust Services version information if provided
           if [ "$SERVICES_VERSION" != "" ]; then
             cat >> current_notes.md << EOF

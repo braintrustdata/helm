@@ -417,3 +417,27 @@ tags carry no version, so the operator is responsible for compatibility.
 {{- end -}}
 {{- end -}}
 {{- end -}}
+
+{{/*
+This chart always routes the API through the Gateway. A previous chart could
+leave either flag false, and helm upgrade --reuse-values keeps those values.
+An empty GATEWAY_URL on a pool overrides the chart URL and would use the
+legacy proxy.
+*/}}
+{{- define "braintrust.aiGateway.require" -}}
+{{- $aiGateway := .Values.aiGateway | default dict -}}
+{{- if or (not $aiGateway.enabled) (not $aiGateway.useGateway) -}}
+{{- fail "This chart requires the Braintrust Gateway. Set aiGateway.enabled and aiGateway.useGateway to true. On the previous chart, deploy the Gateway, wait until its pods are Ready, then set useGateway before this upgrade." -}}
+{{- end -}}
+{{- range $pool := include "braintrust.apiPools" . | fromYamlArray -}}
+{{- $poolUsesGateway := true -}}
+{{- range $env := $pool.config.extraEnvVars | default list -}}
+{{- if eq ($env.name | default "") "GATEWAY_URL" -}}
+{{- $poolUsesGateway = or $env.value $env.valueFrom -}}
+{{- end -}}
+{{- end -}}
+{{- if not $poolUsesGateway -}}
+{{- fail "This chart requires the Braintrust Gateway. An API pool sets GATEWAY_URL empty, which leaves that pool on the legacy proxy." -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}

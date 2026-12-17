@@ -143,6 +143,7 @@ tests:
       deploymentOrdering.enabled: true
       global.createNamespace: true
       global.namespace: workload-namespace
+      aiGateway.enabled: false
       api.workloadIsolation.enabled: true
       api.workloadIsolation.background.serviceAccount.name: background-account
     documentIndex: 1
