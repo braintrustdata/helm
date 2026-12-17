@@ -201,17 +201,18 @@ spec:
             - name: PIP_CERT
               value: {{ $customCAPath | quote }}
             {{- end }}
-            {{- if and (not .migrationJob) ($root.Values.aiGateway | default dict).enabled }}
-            {{- if not (include "braintrust.hasGatewayUsageEnv" (dict "extraEnvVars" $api.extraEnvVars "names" (list "GATEWAY_USAGE_SIGNING_PUBLIC_KEY"))) }}
+            {{- $useGatewayVerifier := and (not .migrationJob) ($root.Values.aiGateway | default dict).enabled }}
+            {{- if $useGatewayVerifier }}
             - name: GATEWAY_USAGE_SIGNING_PUBLIC_KEY
               valueFrom:
                 secretKeyRef:
                   name: braintrust-gateway-usage
                   key: GATEWAY_USAGE_SIGNING_PUBLIC_KEY
             {{- end }}
+            {{- range $api.extraEnvVars }}
+            {{- if or (not $useGatewayVerifier) (ne .name "GATEWAY_USAGE_SIGNING_PUBLIC_KEY") }}
+            {{- toYaml (list .) | nindent 12 }}
             {{- end }}
-            {{- with $api.extraEnvVars }}
-            {{- toYaml . | nindent 12 }}
             {{- end }}
             {{- if dig "autoscaling" "enabled" false $api }}
             - name: ENABLE_PROMETHEUS_METRICS

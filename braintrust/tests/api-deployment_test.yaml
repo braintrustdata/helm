@@ -49,7 +49,7 @@ tests:
                 name: braintrust-gateway-usage
                 key: GATEWAY_USAGE_SIGNING_PUBLIC_KEY
 
-  - it: should keep a pool's explicit Gateway usage verification key
+  - it: should override a pool's old verifier with the Gateway usage Secret
     template: api-deployment.yaml
     values:
       - __fixtures__/base-values.yaml
@@ -58,18 +58,18 @@ tests:
       api.workloadIsolation.enabled: true
       api.workloadIsolation.ingest.extraEnvVars:
         - name: GATEWAY_USAGE_SIGNING_PUBLIC_KEY
-          value: caller-public-key
+          value: old-public-key
     documentIndex: 1
     asserts:
       - equal:
           path: metadata.name
           value: braintrust-api-ingest
-      - contains:
+      - notContains:
           path: spec.template.spec.containers[0].env
           content:
             name: GATEWAY_USAGE_SIGNING_PUBLIC_KEY
-            value: caller-public-key
-      - notContains:
+            value: old-public-key
+      - contains:
           path: spec.template.spec.containers[0].env
           content:
             name: GATEWAY_USAGE_SIGNING_PUBLIC_KEY
@@ -78,22 +78,21 @@ tests:
                 name: braintrust-gateway-usage
                 key: GATEWAY_USAGE_SIGNING_PUBLIC_KEY
 
-  - it: should reject an optional explicit verifier
+  - it: should retain hosted verifier configuration on an API-only release
     template: api-deployment.yaml
     values:
       - __fixtures__/base-values.yaml
     set:
-      aiGateway.enabled: true
+      aiGateway.enabled: false
       api.extraEnvVars:
         - name: GATEWAY_USAGE_SIGNING_PUBLIC_KEY
-          valueFrom:
-            secretKeyRef:
-              name: custom-gateway-usage
-              key: public-key
-              optional: true
+          value: hosted-public-key
     asserts:
-      - failedTemplate:
-          errorMessage: GATEWAY_USAGE_SIGNING_PUBLIC_KEY requires a non-optional valueFrom reference
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: GATEWAY_USAGE_SIGNING_PUBLIC_KEY
+            value: hosted-public-key
 
   - it: should use correct namespace from helper when createNamespace is false
     template: api-deployment.yaml

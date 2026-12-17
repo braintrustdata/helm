@@ -296,6 +296,10 @@ so the Gateway has a workload identity with signing permission and the Secret
 exists in the release namespace. The [external EKS Terraform example](https://github.com/braintrustdata/terraform-aws-braintrust-data-plane/tree/main/examples/braintrust-data-plane-external-eks-quarantine)
 provisions the signing resources on the apply that configures the EKS cluster.
 
+Before upgrading a release that provided signing settings in environment overrides,
+make sure the signing Secret is present. The enabled Gateway and API serving
+pods use the Secret during the rollout.
+
 Use Gateway and API images that support signed usage with the chosen provider.
 For private usage writes, set `global.orgName` or `global.allowedOrgIds`.
 

@@ -102,7 +102,6 @@ spec:
             {{- $gcpName := "GATEWAY_USAGE_SIGNING_GCP_KEY_VERSION" }}
             {{- $azureName := "GATEWAY_USAGE_SIGNING_AZURE_KEY_ID" }}
             {{- $signingNames := concat $awsNames (list $gcpName $azureName) }}
-            {{- if not (include "braintrust.hasGatewayUsageEnv" (dict "extraEnvVars" .Values.aiGateway.extraEnvVars "names" $signingNames)) }}
             {{- $nativeNames := dict "google" (list $gcpName) "azure" (list $azureName) }}
             {{- $envNames := get $nativeNames (.Values.cloud | default "aws") | default $awsNames }}
             {{- range $envNames }}
@@ -112,9 +111,10 @@ spec:
                   name: braintrust-gateway-usage
                   key: {{ first $envNames }}
             {{- end }}
+            {{- range .Values.aiGateway.extraEnvVars }}
+            {{- if not (has .name $signingNames) }}
+            {{- toYaml (list .) | nindent 12 }}
             {{- end }}
-            {{- if .Values.aiGateway.extraEnvVars }}
-            {{- toYaml .Values.aiGateway.extraEnvVars | nindent 12 }}
             {{- end }}
       {{- with .Values.aiGateway.extraContainers }}
       {{- toYaml . | nindent 8 }}
