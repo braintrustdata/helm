@@ -287,6 +287,56 @@ api:
 
 When enabled for a pool, that pool's `replicas` setting is ignored and the HPA controls the replica count. With `api.workloadIsolation.enabled`, ingest and background pools inherit these settings and can override `minReplicas` / `maxReplicas` under `api.workloadIsolation.<pool>.autoscaling`.
 
+## GKE Brainstore Writer Autoscaling
+
+Brainstore writers can autoscale on GKE with a Horizontal Pod Autoscaler (HPA) and a GKE `AutoscalingMetric` resource. The HPA reads these gauges from the writer `/metrics` endpoint. The chart turns on this endpoint.
+
+| Gauge | Default |
+| --- | --- |
+| `brainstore_indexing_permits_utilization` | Add writers above 0.95. Remove a writer below 0.7, if the remaining writers stay below 0.825. |
+| `brainstore_backfill_compaction_queue_size` | Target of 15 queued compactions for each writer |
+| `brainstore_backfill_merge_loop_segments` | Target of 400 segments |
+
+The default targets fit most deployments. If you need help with the sizing of these values for your workload, contact Braintrust support.
+
+Permit utilization is the main signal. The queue and merge gauges catch backlogs that utilization does not show. Small pools need a lower utilization before they remove a writer. For example, 2 writers scale down only below about 0.41. The HPA adds writers quickly and removes them slowly, one writer at most every 15 minutes. During a large backlog, the writers can grow to `maxReplicas`. Set `maxReplicas` to the highest writer count that you accept.
+
+This feature requires:
+
+- GKE **1.37.0-gke.3100000** or later for Pod metrics in `AutoscalingMetric`. A preview is available from 1.36.4-gke.1247000.
+- The Performance HPA profile and the Autoscaling API enabled on the cluster.
+- `roles/autoscaling.metricsWriter` granted to all node service accounts.
+- The Autoscaling API included in your service perimeter when you use VPC Service Controls.
+- Brainstore `vX.Y.Z` or later.
+
+<!-- TODO(INF-1002): replace vX.Y.Z with the first Brainstore release that serves the writer gauges. -->
+
+Enable it in your values:
+
+```yaml
+brainstore:
+  writer:
+    autoscaling:
+      enabled: true
+      minReplicas: 2
+      maxReplicas: 10
+```
+
+When autoscaling is enabled, the HPA controls the replica count and the chart ignores `brainstore.writer.replicas`.
+
+To move from a fixed writer count to autoscaling:
+
+1. Upgrade Brainstore to `vX.Y.Z` or later.
+2. Set `minReplicas` to at least your current `brainstore.writer.replicas`.
+3. Set `enabled: true` and run `helm upgrade`. Helm keeps the current writer count.
+4. Run `kubectl get hpa brainstore-writer`. Make sure that the metric values are not `<unknown>`.
+
+If you use Argo CD or another tool that runs `helm template`, the first sync briefly sets the writers to 1 pod. Then the HPA restores `minReplicas`.
+
+Do not use `helm rollback` while writer autoscaling is enabled. A rollback restores the writer count saved in that revision, and it can stop several writers at once. Instead, run `helm upgrade` with the earlier chart version and values. An upgrade keeps the current writer count.
+
+To turn off autoscaling, set `enabled: false`. The chart deletes the HPA and the `AutoscalingMetric`, and it sets the Deployment to `brainstore.writer.replicas`.
+
 ## AI Gateway Autoscaling
 
 The AI Gateway autoscales by default at 70% CPU and 75% memory, the same as the AWS module. `minReplicas` defaults to `aiGateway.replicas` (2) and `maxReplicas` to the larger of 6 and `minReplicas`, so a custom `replicas` count is kept as the floor. It needs metrics-server, which GKE and AKS include; without it the gateway stays at `minReplicas`. Set `aiGateway.autoscaling.enabled: false` to use a fixed `aiGateway.replicas`.

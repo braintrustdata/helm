@@ -1,0 +1,54 @@
+{{- $autoscaling := include "braintrust.brainstoreWriter.autoscaling" . | fromYaml -}}
+{{- if $autoscaling.enabled }}
+{{- $writer := .Values.brainstore.writer }}
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: {{ $writer.name }}
+  namespace: {{ include "braintrust.namespace" . }}
+  {{- with (merge (deepCopy ($writer.labels | default dict)) .Values.global.labels) }}
+  labels:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  {{- with dig "annotations" "hpa" dict $writer }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: {{ $writer.name }}
+  minReplicas: {{ int $autoscaling.minReplicas }}
+  maxReplicas: {{ int $autoscaling.maxReplicas }}
+  # The HPA uses the metric that asks for the most writers. It scales down only
+  # when every metric allows it, and it does not scale down while any metric is missing.
+  metrics:
+    - type: Pods
+      pods:
+        metric:
+          name: autoscaling.gke.io|{{ $writer.name }}|brainstore-compaction-queue-size
+        target:
+          type: AverageValue
+          averageValue: {{ $autoscaling.compactionQueueSize.targetAverageValue | toString | quote }}
+    # Every writer reports the same cluster-wide value, so the average is the global backlog.
+    - type: Pods
+      pods:
+        metric:
+          name: autoscaling.gke.io|{{ $writer.name }}|brainstore-merge-loop-segments
+        target:
+          type: AverageValue
+          averageValue: {{ $autoscaling.mergeLoopSegments.targetAverageValue | toString | quote }}
+    - type: Pods
+      pods:
+        metric:
+          name: autoscaling.gke.io|{{ $writer.name }}|brainstore-indexing-permits-utilization
+        target:
+          type: AverageValue
+          # The midpoint of scaleDownBelow and scaleUpAbove. The behavior tolerances set the thresholds.
+          averageValue: {{ $autoscaling.indexingPermitsUtilization.targetAverageValue | quote }}
+  {{- with $autoscaling.behavior }}
+  behavior:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+{{- end }}

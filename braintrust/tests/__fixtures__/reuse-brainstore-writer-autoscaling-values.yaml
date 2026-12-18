@@ -1,0 +1,9 @@
+# Nulls remove chart defaults during coalescing, leaving only the test's
+# overrides. This simulates `helm upgrade --reuse-values` from a chart release
+# that predates Brainstore writer autoscaling.
+brainstore:
+  writer:
+    annotations:
+      hpa: null
+      autoscalingMetric: null
+    autoscaling: null

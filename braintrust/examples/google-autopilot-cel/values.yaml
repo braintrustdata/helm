@@ -141,6 +141,13 @@ brainstore:
   writer:
     name: "brainstore-writer"
     replicas: 1
+    # Alternatively, autoscale the writers on compaction backlog and permit use.
+    # This uses the same Preview (Pre-GA) GKE feature as api.autoscaling.
+    # See brainstore.writer.autoscaling in the main values.yaml file for more details.
+    # autoscaling:
+    #   enabled: true
+    #   minReplicas: 1
+    #   maxReplicas: 10
     service:
       name: ""
       type: ClusterIP
