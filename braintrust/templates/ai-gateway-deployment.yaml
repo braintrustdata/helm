@@ -1,5 +1,15 @@
 {{- $ordering := include "braintrust.deploymentOrdering.config" . | fromYaml -}}
 {{- if (.Values.aiGateway | default dict).enabled }}
+{{- $awsNames := list "GATEWAY_USAGE_SIGNING_KEY_ARN" "GATEWAY_USAGE_LOCAL_SIGNING_KEY_ARN" -}}
+{{- $gcpName := "GATEWAY_USAGE_SIGNING_GCP_KEY_VERSION" -}}
+{{- $azureName := "GATEWAY_USAGE_SIGNING_AZURE_KEY_ID" -}}
+{{- $signingNames := concat $awsNames (list $gcpName $azureName) -}}
+{{- $hasSigner := false -}}
+{{- range .Values.aiGateway.extraEnvVars -}}
+  {{- if and (has .name $signingNames) (or .valueFrom (trim (toString (.value | default "")))) -}}
+    {{- $hasSigner = true -}}
+  {{- end -}}
+{{- end -}}
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -33,11 +43,18 @@ spec:
     metadata:
       labels:
         app: {{ .Values.aiGateway.name }}
-        {{- with (merge (deepCopy .Values.aiGateway.podLabels) .Values.aiGateway.labels .Values.global.labels) }}
+        {{- $labels := merge (deepCopy .Values.aiGateway.podLabels) .Values.aiGateway.labels .Values.global.labels }}
+        {{- if and (eq .Values.cloud "azure") (not $hasSigner) }}
+        {{- $_ := set $labels "azure.workload.identity/use" "true" }}
+        {{- end }}
+        {{- with $labels }}
         {{- toYaml . | nindent 8 }}
         {{- end }}
       annotations:
         checksum/config: {{ include (print $.Template.BasePath "/ai-gateway-configmap.yaml") . | sha256sum }}
+        {{- if and (not $hasSigner) .Values.aiGateway.usageSigning }}
+        checksum/gateway-usage: {{ .Values.aiGateway.usageSigning | toJson | sha256sum }}
+        {{- end }}
         {{- with .Values.aiGateway.annotations.pod }}
         {{- toYaml . | nindent 8 }}
         {{- end }}
@@ -98,8 +115,31 @@ spec:
                 secretKeyRef:
                   name: braintrust-secrets
                   key: BRAINSTORE_LICENSE_KEY
-            {{- if .Values.aiGateway.extraEnvVars }}
-            {{- toYaml .Values.aiGateway.extraEnvVars | nindent 12 }}
+            {{- if not $hasSigner }}
+            {{- $nativeNames := dict "google" (list $gcpName) "azure" (list $azureName) }}
+            {{- $envNames := get $nativeNames (.Values.cloud | default "aws") | default $awsNames }}
+            {{- if eq .Values.cloud "azure" }}
+            - name: AZURE_CLIENT_ID
+              valueFrom:
+                secretKeyRef:
+                  name: braintrust-gateway-usage
+                  key: AZURE_CLIENT_ID
+            {{- end }}
+            {{- range $envNames }}
+            - name: {{ . }}
+              valueFrom:
+                secretKeyRef:
+                  name: braintrust-gateway-usage
+                  key: {{ first $envNames }}
+            {{- end }}
+            {{- end }}
+            {{- range .Values.aiGateway.extraEnvVars }}
+            {{- if and (not $hasSigner) (eq $.Values.cloud "azure") (eq .name "AZURE_CLIENT_ID") }}
+            {{- continue }}
+            {{- end }}
+            {{- if or $hasSigner (not (has .name $signingNames)) }}
+            {{- toYaml (list .) | nindent 12 }}
+            {{- end }}
             {{- end }}
       {{- with .Values.aiGateway.extraContainers }}
       {{- toYaml . | nindent 8 }}

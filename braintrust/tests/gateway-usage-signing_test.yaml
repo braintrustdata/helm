@@ -1,0 +1,93 @@
+suite: Gateway usage signing
+templates:
+  - ai-gateway-deployment.yaml
+  - ai-gateway-configmap.yaml
+  - gateway-usage-secret.yaml
+  - api-deployment.yaml
+  - api-configmap.yaml
+  - migration-job.yaml
+values:
+  - __fixtures__/base-values.yaml
+set:
+  aiGateway.enabled: true
+tests:
+  - it: uses the provisioned Azure identity with the workload token
+    template: ai-gateway-deployment.yaml
+    set:
+      cloud: azure
+      aiGateway.extraEnvVars: null
+    asserts:
+      - equal:
+          path: spec.template.metadata.labels["azure.workload.identity/use"]
+          value: "true"
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: AZURE_CLIENT_ID
+            valueFrom:
+              secretKeyRef: {name: braintrust-gateway-usage, key: AZURE_CLIENT_ID}
+  - it: preserves an existing Azure signer and identity during the trust rollout
+    template: ai-gateway-deployment.yaml
+    set:
+      cloud: azure
+      aiGateway.extraEnvVars:
+        - {name: GATEWAY_USAGE_SIGNING_AZURE_KEY_ID, value: old}
+        - {name: AZURE_CLIENT_ID, value: old-client}
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: AZURE_CLIENT_ID, value: old-client}
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: GATEWAY_USAGE_SIGNING_AZURE_KEY_ID
+            valueFrom:
+              secretKeyRef: {name: braintrust-gateway-usage, key: GATEWAY_USAGE_SIGNING_AZURE_KEY_ID}
+  - it: keeps signing out of the migration Job
+    template: migration-job.yaml
+    asserts:
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content: {name: GATEWAY_USAGE_SIGNING_PUBLIC_KEY}
+          any: true
+        documentIndex: 0
+
+  - it: uses the externally provisioned Secret by default
+    template: gateway-usage-secret.yaml
+    asserts:
+      - hasDocuments:
+          count: 0
+  - it: publishes the GKE app root key in the release namespace
+    template: gateway-usage-secret.yaml
+    release:
+      namespace: data-plane
+    set:
+      cloud: google
+      aiGateway.usageSigning: {keyId: version-1, publicKey: public-key}
+    asserts:
+      - equal:
+          path: metadata.namespace
+          value: data-plane
+      - equal:
+          path: stringData
+          value:
+            GATEWAY_USAGE_SIGNING_GCP_KEY_VERSION: version-1
+            GATEWAY_USAGE_SIGNING_PUBLIC_KEY: public-key
+  - it: handles reused AWS values with an empty override and no cloud selection
+    template: ai-gateway-deployment.yaml
+    set:
+      cloud: ""
+      aiGateway.image.tag: "1234567"
+      aiGateway.usageSigning: null
+      aiGateway.extraEnvVars:
+        - {name: GATEWAY_USAGE_SIGNING_KEY_ARN, value: " "}
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: GATEWAY_USAGE_SIGNING_KEY_ARN
+            valueFrom:
+              secretKeyRef: {name: braintrust-gateway-usage, key: GATEWAY_USAGE_SIGNING_KEY_ARN}
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content: {name: GATEWAY_USAGE_SIGNING_KEY_ARN, value: " "}

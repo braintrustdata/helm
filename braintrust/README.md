@@ -287,6 +287,35 @@ api:
 
 When enabled for a pool, that pool's `replicas` setting is ignored and the HPA controls the replica count. With `api.workloadIsolation.enabled`, ingest and background pools inherit these settings and can override `minReplicas` / `maxReplicas` under `api.workloadIsolation.<pool>.autoscaling`.
 
+## Gateway usage signing
+
+With `aiGateway.enabled: true`, the Gateway and API use the
+`braintrust-gateway-usage` Secret in their namespace. The external EKS,
+standalone GKE and AKS Terraform examples create it during cluster setup.
+The GKE app root supplies the same configuration through the Braintrust
+release. Use one owner per namespace. No signing settings are needed on
+these install paths.
+
+For a custom installation, provide the Secret before deploying the chart.
+It contains `GATEWAY_USAGE_SIGNING_PUBLIC_KEY` (base64 DER SPKI) and the
+following entries. Only the Gateway identity needs signing access. Private
+keys stay in the cloud key service.
+
+| Cloud | Additional Secret entries |
+| --- | --- |
+| AWS | `GATEWAY_USAGE_SIGNING_KEY_ARN` |
+| Google Cloud | `GATEWAY_USAGE_SIGNING_GCP_KEY_VERSION` |
+| Azure | `GATEWAY_USAGE_SIGNING_AZURE_KEY_ID` and `AZURE_CLIENT_ID` |
+
+For upgrades, provision the Secret first. Keep any existing signer in
+`aiGateway.extraEnvVars` and its matching verifier in `api.extraEnvVars`
+or the individual API pools. Every pool adds the new public key immediately.
+After all API pods have rolled out, remove the old signer override. Retain
+the old public key and permissions until old Gateway pods drain and their
+tokens expire. If you pin an image or reuse previous values, check that the
+Gateway supports the selected cloud signer. The v2.29.0 Gateway only
+supports AWS signing.
+
 ## AI Gateway Autoscaling
 
 The AI Gateway autoscales by default at 70% CPU and 75% memory, the same as the AWS module. `minReplicas` defaults to `aiGateway.replicas` (2) and `maxReplicas` to the larger of 6 and `minReplicas`, so a custom `replicas` count is kept as the floor. It needs metrics-server, which GKE and AKS include; without it the gateway stays at `minReplicas`. Set `aiGateway.autoscaling.enabled: false` to use a fixed `aiGateway.replicas`.
