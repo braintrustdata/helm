@@ -3,6 +3,8 @@
 {{- $root := .root -}}
 {{- $api := .api -}}
 {{- $role := .role -}}
+{{- $gateway := $root.Values.aiGateway | default dict -}}
+{{- $useGatewayVerifier := and (not .migrationJob) $gateway.enabled -}}
 {{- $ordering := include "braintrust.deploymentOrdering.config" $root | fromYaml -}}
 {{- if .migrationJob -}}
 {{- $_ := set $ordering "enabled" false -}}
@@ -69,6 +71,9 @@ spec:
         {{- toYaml . | nindent 8 }}
         {{- end }}
       annotations:
+        {{- if and $useGatewayVerifier $gateway.usageSigning }}
+        checksum/gateway-usage: {{ $gateway.usageSigning.publicKey | sha256sum }}
+        {{- end }}
         checksum/config: {{ include (print $root.Template.BasePath "/api-configmap.yaml") $root | sha256sum }}
         {{- if $ordering.enabled }}
         checksum/brainstore-startup-gate: {{ $root.Files.Get "files/brainstore-startup-gate.py" | sha256sum }}
@@ -201,7 +206,6 @@ spec:
             - name: PIP_CERT
               value: {{ $customCAPath | quote }}
             {{- end }}
-            {{- $useGatewayVerifier := and (not .migrationJob) ($root.Values.aiGateway | default dict).enabled (ne (include "braintrust.gateway.hasSigningOverride" $root) "true") }}
             {{- $hasExistingGatewayVerifier := false }}
             {{- range $api.extraEnvVars }}
             {{- if and $useGatewayVerifier (eq .name "GATEWAY_USAGE_SIGNING_PUBLIC_KEY") }}

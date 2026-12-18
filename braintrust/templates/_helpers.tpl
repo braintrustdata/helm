@@ -417,14 +417,3 @@ tags carry no version, so the operator is responsible for compatibility.
 {{- end -}}
 {{- end -}}
 {{- end -}}
-{{/* Report whether the Gateway already has a signer in its environment. */}}
-{{- define "braintrust.gateway.hasSigningOverride" -}}
-{{- $signerNames := list "GATEWAY_USAGE_SIGNING_KEY_ARN" "GATEWAY_USAGE_LOCAL_SIGNING_KEY_ARN" "GATEWAY_USAGE_SIGNING_GCP_KEY_VERSION" "GATEWAY_USAGE_SIGNING_AZURE_KEY_ID" -}}
-{{- $hasSigner := false -}}
-{{- range (.Values.aiGateway | default dict).extraEnvVars -}}
-  {{- if and (has .name $signerNames) (or .valueFrom (trim (toString (.value | default "")))) -}}
-    {{- $hasSigner = true -}}
-  {{- end -}}
-{{- end -}}
-{{- $hasSigner -}}
-{{- end -}}

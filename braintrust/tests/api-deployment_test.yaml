@@ -123,20 +123,29 @@ tests:
               name: existing-verifier
               key: public-key
     asserts:
-      - isNull:
-          path: spec.template.spec.containers[0].env[?(@.name == "GATEWAY_USAGE_SIGNING_PUBLIC_KEY")]
-        documentIndex: 0
-      - isNull:
-          path: spec.template.spec.containers[0].env[?(@.name == "BRAINTRUST_MANAGED_GATEWAY_USAGE_PUBLIC_KEY")]
-        documentIndex: 1
       - contains:
           path: spec.template.spec.containers[0].env
           content:
             name: GATEWAY_USAGE_SIGNING_PUBLIC_KEY
             valueFrom:
               secretKeyRef:
+                name: braintrust-gateway-usage
+                key: GATEWAY_USAGE_SIGNING_PUBLIC_KEY
+        documentIndex: 0
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: BRAINTRUST_EXISTING_GATEWAY_USAGE_PUBLIC_KEY
+            valueFrom:
+              secretKeyRef:
                 name: existing-verifier
                 key: public-key
+        documentIndex: 1
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: GATEWAY_USAGE_SIGNING_PUBLIC_KEY
+            value: *combinedGatewayVerifier
         documentIndex: 1
 
   - it: should retain hosted verifier configuration on an API-only release

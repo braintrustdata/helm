@@ -384,6 +384,9 @@ aiGateway:
   enabled: false
   # Sets GATEWAY_URL on the API to route requests through the AI Gateway. Requires enabled=true.
   useGateway: false
+  # Set by the GKE app root when this release owns braintrust-gateway-usage.
+  # Otherwise the chart reads the Secret provisioned by Terraform.
+  usageSigning: {}
   name: "braintrust-ai-gateway"
   labels: {}
   podLabels: {}
@@ -407,7 +410,7 @@ aiGateway:
       targetAverageUtilization: 75
   image:
     repository: public.ecr.aws/braintrust/gateway
-    tag: v2.29.0
+    tag: "cd005d6e7cedd27270b1f9cf6864ee9ea7935310"
     pullPolicy: IfNotPresent
   service:
     # Optional name for service object. If not specified (empty), aiGateway.name is used.

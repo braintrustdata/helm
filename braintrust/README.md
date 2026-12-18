@@ -287,33 +287,34 @@ api:
 
 When enabled for a pool, that pool's `replicas` setting is ignored and the HPA controls the replica count. With `api.workloadIsolation.enabled`, ingest and background pools inherit these settings and can override `minReplicas` / `maxReplicas` under `api.workloadIsolation.<pool>.autoscaling`.
 
-## AI Gateway usage signing
+## Gateway usage signing
 
-When `aiGateway.enabled` is true and `aiGateway.extraEnvVars` has no signer override,
-the Gateway and API read signing configuration
-from `braintrust-gateway-usage` in the pods' namespace. That is `global.namespace`
-when `global.createNamespace` is enabled, otherwise the Helm release namespace.
-The [external EKS Terraform example](https://github.com/braintrustdata/terraform-aws-braintrust-data-plane/tree/main/examples/braintrust-data-plane-external-eks-quarantine)
-provisions the Secret and signing identity during cluster setup. Apply that
-setup before installing or upgrading a release that will use the default signer.
+With `aiGateway.enabled: true`, the Gateway and API use the
+`braintrust-gateway-usage` Secret in their namespace. The external EKS,
+standalone GKE and AKS Terraform examples create it during cluster setup.
+The GKE app root supplies the same configuration through the Braintrust
+release. Use one owner per namespace. No signing settings are needed on
+these install paths.
 
-The Secret supplies `GATEWAY_USAGE_SIGNING_PUBLIC_KEY` and the native signer entry.
+For a custom installation, provide the Secret before deploying the chart.
+It contains `GATEWAY_USAGE_SIGNING_PUBLIC_KEY` (base64 DER SPKI) and the
+following entries. Only the Gateway identity needs signing access. Private
+keys stay in the cloud key service.
 
-| `cloud` | Signer entry |
+| Cloud | Additional Secret entries |
 | --- | --- |
-| `aws` or unset | `GATEWAY_USAGE_SIGNING_KEY_ARN` |
-| `google` | `GATEWAY_USAGE_SIGNING_GCP_KEY_VERSION` |
-| `azure` | `GATEWAY_USAGE_SIGNING_AZURE_KEY_ID` |
+| AWS | `GATEWAY_USAGE_SIGNING_KEY_ARN` |
+| Google Cloud | `GATEWAY_USAGE_SIGNING_GCP_KEY_VERSION` |
+| Azure | `GATEWAY_USAGE_SIGNING_AZURE_KEY_ID` and `AZURE_CLIENT_ID` |
 
-The Gateway needs a workload identity with permission to sign. For AKS Workload
-Identity, the Gateway pod needs `azure.workload.identity/use: "true"` and its
-service account needs the `azure.workload.identity/client-id` annotation.
-Existing signers and API verifiers, including per-pool settings, carry forward on
-`helm upgrade` using the release's current values and Secrets. When the Gateway
-uses the provisioned signer, the API adds its public key to each pool's existing
-verifier.
-Use images that support the selected signer. Private usage writes require
-`global.orgName` or `global.allowedOrgIds`.
+For upgrades, provision the Secret first. Keep any existing signer in
+`aiGateway.extraEnvVars` and its matching verifier in `api.extraEnvVars`
+or the individual API pools. Every pool adds the new public key immediately.
+After all API pods have rolled out, remove the old signer override. Retain
+the old public key and permissions until old Gateway pods drain and their
+tokens expire. If you pin an image or reuse previous values, check that the
+Gateway supports the selected cloud signer. The v2.29.0 Gateway only
+supports AWS signing.
 
 ## AI Gateway Autoscaling
 
