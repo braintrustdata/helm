@@ -294,7 +294,8 @@ the Gateway and API read signing configuration
 from `braintrust-gateway-usage` in the pods' namespace. That is `global.namespace`
 when `global.createNamespace` is enabled, otherwise the Helm release namespace.
 The [external EKS Terraform example](https://github.com/braintrustdata/terraform-aws-braintrust-data-plane/tree/main/examples/braintrust-data-plane-external-eks-quarantine)
-provisions the Secret and signing identity during cluster setup.
+provisions the Secret and signing identity during cluster setup. Apply that
+setup before installing or upgrading a release that will use the default signer.
 
 The Secret supplies `GATEWAY_USAGE_SIGNING_PUBLIC_KEY` and the native signer entry.
 

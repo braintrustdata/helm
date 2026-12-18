@@ -33,23 +33,7 @@ tests:
                 name: braintrust-gateway-usage
                 key: GATEWAY_USAGE_SIGNING_PUBLIC_KEY
 
-  - it: should require the managed verifier when the Gateway uses the default signer
-    template: api-deployment.yaml
-    values:
-      - __fixtures__/base-values.yaml
-    set:
-      aiGateway.enabled: true
-    asserts:
-      - contains:
-          path: spec.template.spec.containers[0].env
-          content:
-            name: GATEWAY_USAGE_SIGNING_PUBLIC_KEY
-            valueFrom:
-              secretKeyRef:
-                name: braintrust-gateway-usage
-                key: GATEWAY_USAGE_SIGNING_PUBLIC_KEY
-
-  - it: should add the managed verifier to a pool's existing verifier
+  - it: should add the managed verifier to each pool and preserve its existing trust
     template: api-deployment.yaml
     values:
       - __fixtures__/base-values.yaml
@@ -59,42 +43,7 @@ tests:
       api.workloadIsolation.ingest.extraEnvVars:
         - name: GATEWAY_USAGE_SIGNING_PUBLIC_KEY
           value: old-public-key
-    documentIndex: 1
-    asserts:
-      - equal:
-          path: metadata.name
-          value: braintrust-api-ingest
-      - notContains:
-          path: spec.template.spec.containers[0].env
-          content:
-            name: GATEWAY_USAGE_SIGNING_PUBLIC_KEY
-            value: old-public-key
-      - contains:
-          path: spec.template.spec.containers[0].env
-          content:
-            name: BRAINTRUST_MANAGED_GATEWAY_USAGE_PUBLIC_KEY
-            valueFrom:
-              secretKeyRef:
-                name: braintrust-gateway-usage
-                key: GATEWAY_USAGE_SIGNING_PUBLIC_KEY
-      - contains:
-          path: spec.template.spec.containers[0].env
-          content:
-            name: BRAINTRUST_EXISTING_GATEWAY_USAGE_PUBLIC_KEY
-            value: old-public-key
-      - contains:
-          path: spec.template.spec.containers[0].env
-          content:
-            name: GATEWAY_USAGE_SIGNING_PUBLIC_KEY
-            value: "$(BRAINTRUST_EXISTING_GATEWAY_USAGE_PUBLIC_KEY),$(BRAINTRUST_MANAGED_GATEWAY_USAGE_PUBLIC_KEY)"
-
-  - it: should append the managed verifier when the existing verifier comes from a Secret
-    template: api-deployment.yaml
-    values:
-      - __fixtures__/base-values.yaml
-    set:
-      aiGateway.enabled: true
-      api.extraEnvVars:
+      api.workloadIsolation.background.extraEnvVars:
         - name: GATEWAY_USAGE_SIGNING_PUBLIC_KEY
           valueFrom:
             secretKeyRef:
@@ -104,16 +53,54 @@ tests:
       - contains:
           path: spec.template.spec.containers[0].env
           content:
+            name: GATEWAY_USAGE_SIGNING_PUBLIC_KEY
+            valueFrom:
+              secretKeyRef:
+                name: braintrust-gateway-usage
+                key: GATEWAY_USAGE_SIGNING_PUBLIC_KEY
+        documentIndex: 0
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: GATEWAY_USAGE_SIGNING_PUBLIC_KEY
+            value: old-public-key
+        documentIndex: 1
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: BRAINTRUST_MANAGED_GATEWAY_USAGE_PUBLIC_KEY
+            valueFrom:
+              secretKeyRef:
+                name: braintrust-gateway-usage
+                key: GATEWAY_USAGE_SIGNING_PUBLIC_KEY
+        documentIndex: 1
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: BRAINTRUST_EXISTING_GATEWAY_USAGE_PUBLIC_KEY
+            value: old-public-key
+        documentIndex: 1
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: GATEWAY_USAGE_SIGNING_PUBLIC_KEY
+            value: &combinedGatewayVerifier "$(BRAINTRUST_EXISTING_GATEWAY_USAGE_PUBLIC_KEY),$(BRAINTRUST_MANAGED_GATEWAY_USAGE_PUBLIC_KEY)"
+        documentIndex: 1
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
             name: BRAINTRUST_EXISTING_GATEWAY_USAGE_PUBLIC_KEY
             valueFrom:
               secretKeyRef:
                 name: existing-verifier
                 key: public-key
+        documentIndex: 2
       - contains:
           path: spec.template.spec.containers[0].env
           content:
             name: GATEWAY_USAGE_SIGNING_PUBLIC_KEY
-            value: "$(BRAINTRUST_EXISTING_GATEWAY_USAGE_PUBLIC_KEY),$(BRAINTRUST_MANAGED_GATEWAY_USAGE_PUBLIC_KEY)"
+            value: *combinedGatewayVerifier
+        documentIndex: 2
 
   - it: should keep a pool's Secret-backed verifier when upgrading with an existing signer
     template: api-deployment.yaml
@@ -135,10 +122,13 @@ tests:
             secretKeyRef:
               name: existing-verifier
               key: public-key
-    documentIndex: 1
     asserts:
       - isNull:
+          path: spec.template.spec.containers[0].env[?(@.name == "GATEWAY_USAGE_SIGNING_PUBLIC_KEY")]
+        documentIndex: 0
+      - isNull:
           path: spec.template.spec.containers[0].env[?(@.name == "BRAINTRUST_MANAGED_GATEWAY_USAGE_PUBLIC_KEY")]
+        documentIndex: 1
       - contains:
           path: spec.template.spec.containers[0].env
           content:
@@ -147,19 +137,7 @@ tests:
               secretKeyRef:
                 name: existing-verifier
                 key: public-key
-
-  - it: should omit a managed verifier when the Gateway uses an explicit signer and the API has no verifier
-    template: api-deployment.yaml
-    values:
-      - __fixtures__/base-values.yaml
-    set:
-      aiGateway.enabled: true
-      aiGateway.extraEnvVars:
-        - name: GATEWAY_USAGE_LOCAL_SIGNING_KEY_ARN
-          value: existing-signer
-    asserts:
-      - isNull:
-          path: spec.template.spec.containers[0].env[?(@.name == "GATEWAY_USAGE_SIGNING_PUBLIC_KEY")]
+        documentIndex: 1
 
   - it: should retain hosted verifier configuration on an API-only release
     template: api-deployment.yaml
