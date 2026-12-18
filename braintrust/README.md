@@ -289,7 +289,8 @@ When enabled for a pool, that pool's `replicas` setting is ignored and the HPA c
 
 ## AI Gateway usage signing
 
-When `aiGateway.enabled` is true, the Gateway and API read signing configuration
+When `aiGateway.enabled` is true and `aiGateway.extraEnvVars` has no signer override,
+the Gateway and API read signing configuration
 from `braintrust-gateway-usage` in the pods' namespace. That is `global.namespace`
 when `global.createNamespace` is enabled, otherwise the Helm release namespace.
 The [external EKS Terraform example](https://github.com/braintrustdata/terraform-aws-braintrust-data-plane/tree/main/examples/braintrust-data-plane-external-eks-quarantine)
@@ -306,8 +307,10 @@ The Secret supplies `GATEWAY_USAGE_SIGNING_PUBLIC_KEY` and the native signer ent
 The Gateway needs a workload identity with permission to sign. For AKS Workload
 Identity, the Gateway pod needs `azure.workload.identity/use: "true"` and its
 service account needs the `azure.workload.identity/client-id` annotation.
-Existing signer entries in `aiGateway.extraEnvVars` take precedence. The API adds
-the provisioned public key to any existing verifier in `api.extraEnvVars`.
+Existing signers and API verifiers, including per-pool settings, carry forward on
+`helm upgrade` using the release's current values and Secrets. When the Gateway
+uses the provisioned signer, the API adds its public key to each pool's existing
+verifier.
 Use images that support the selected signer. Private usage writes require
 `global.orgName` or `global.allowedOrgIds`.
 

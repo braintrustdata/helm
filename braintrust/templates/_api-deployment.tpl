@@ -201,7 +201,7 @@ spec:
             - name: PIP_CERT
               value: {{ $customCAPath | quote }}
             {{- end }}
-            {{- $useGatewayVerifier := and (not .migrationJob) ($root.Values.aiGateway | default dict).enabled }}
+            {{- $useGatewayVerifier := and (not .migrationJob) ($root.Values.aiGateway | default dict).enabled (ne (include "braintrust.gateway.hasSigningOverride" $root) "true") }}
             {{- $hasExistingGatewayVerifier := false }}
             {{- range $api.extraEnvVars }}
             {{- if and $useGatewayVerifier (eq .name "GATEWAY_USAGE_SIGNING_PUBLIC_KEY") }}

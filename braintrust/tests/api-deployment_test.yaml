@@ -33,7 +33,7 @@ tests:
                 name: braintrust-gateway-usage
                 key: GATEWAY_USAGE_SIGNING_PUBLIC_KEY
 
-  - it: should require the Gateway usage verification key when the Gateway is deployed
+  - it: should require the managed verifier when the Gateway uses the default signer
     template: api-deployment.yaml
     values:
       - __fixtures__/base-values.yaml
@@ -114,6 +114,52 @@ tests:
           content:
             name: GATEWAY_USAGE_SIGNING_PUBLIC_KEY
             value: "$(BRAINTRUST_EXISTING_GATEWAY_USAGE_PUBLIC_KEY),$(BRAINTRUST_MANAGED_GATEWAY_USAGE_PUBLIC_KEY)"
+
+  - it: should keep a pool's Secret-backed verifier when upgrading with an existing signer
+    template: api-deployment.yaml
+    values:
+      - __fixtures__/base-values.yaml
+    set:
+      cloud: google
+      aiGateway.enabled: true
+      aiGateway.extraEnvVars:
+        - name: GATEWAY_USAGE_SIGNING_GCP_KEY_VERSION
+          valueFrom:
+            secretKeyRef:
+              name: existing-signer
+              key: version
+      api.workloadIsolation.enabled: true
+      api.workloadIsolation.ingest.extraEnvVars:
+        - name: GATEWAY_USAGE_SIGNING_PUBLIC_KEY
+          valueFrom:
+            secretKeyRef:
+              name: existing-verifier
+              key: public-key
+    documentIndex: 1
+    asserts:
+      - isNull:
+          path: spec.template.spec.containers[0].env[?(@.name == "BRAINTRUST_MANAGED_GATEWAY_USAGE_PUBLIC_KEY")]
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: GATEWAY_USAGE_SIGNING_PUBLIC_KEY
+            valueFrom:
+              secretKeyRef:
+                name: existing-verifier
+                key: public-key
+
+  - it: should omit a managed verifier when the Gateway uses an explicit signer and the API has no verifier
+    template: api-deployment.yaml
+    values:
+      - __fixtures__/base-values.yaml
+    set:
+      aiGateway.enabled: true
+      aiGateway.extraEnvVars:
+        - name: GATEWAY_USAGE_LOCAL_SIGNING_KEY_ARN
+          value: existing-signer
+    asserts:
+      - isNull:
+          path: spec.template.spec.containers[0].env[?(@.name == "GATEWAY_USAGE_SIGNING_PUBLIC_KEY")]
 
   - it: should retain hosted verifier configuration on an API-only release
     template: api-deployment.yaml
