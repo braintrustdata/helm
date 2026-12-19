@@ -362,6 +362,12 @@ loopRuntime:
     clientTlsSecret: ""
     # discovery.endpoint
     dnsUrl: ""
+    # Optional Kubernetes API URL for deleted-worker reconciliation.
+    kubernetesApiUrl: ""
+    # Authentication for the worker Kubernetes API. Use "gke" with Google Workload Identity.
+    kubernetesAuth: ""
+    # Optional Cloud KMS key for sandbox egress CA keys.
+    caKmsKey: ""
     # loop_egress.address, loop_egress.source_ranges, and loop_egress.url
     egressGateway:
       address: ""
