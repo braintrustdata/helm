@@ -184,7 +184,7 @@ api:
         maxReplicas: 50
   image:
     repository: public.ecr.aws/braintrust/standalone-api
-    tag: v2.27.0
+    tag: v2.29.0
     pullPolicy: IfNotPresent
   service:
     # Optional name for service object. If not specified (empty), the api.name
@@ -307,11 +307,11 @@ loopRuntime:
   replicas: 1
   image:
     repository: public.ecr.aws/braintrust/loop-runtime
-    tag: v2.27.0
+    tag: v2.29.0
     pullPolicy: IfNotPresent
   # Separate worker chart, pinned with this release for the Terraform installer.
-  sandboxServiceChart: "https://braintrust-cf-us-east-1.s3.amazonaws.com/sandbox-service/42e59f27045752bef1b1d480fdb9a279e610d7d6220b03b015efd15471bfc9a8/sandbox-service-0.1.0.tgz"
-  sandboxServiceImage: "public.ecr.aws/braintrust/sandbox-service:071b960aaf256bda53370c4757f3010fbebb0f19"
+  sandboxServiceChart: "https://braintrust-cf-us-east-1.s3.amazonaws.com/sandbox-service/df3419f86af831dcd3193df0bb02498286e9a80653a898c2969543358e241f03/sandbox-service-0.1.0.tgz"
+  sandboxServiceImage: "public.ecr.aws/braintrust/sandbox-service:cf8b4ec00d0c048710101478f0256828f7dd19f0"
   # Requires the same GKE custom-metrics prerequisites as api.autoscaling.
   # Without the application metric, the HPA cannot perform metric-driven scaling.
   autoscaling:
@@ -368,7 +368,7 @@ loopRuntime:
       address: ""
       sourceRanges: []
       url: ""
-    image: "public.ecr.aws/braintrust/codex-runtime@sha256:1398b0f9bcbc4bfa5bdb07c8f34c1e652c968e498e8b18570e6d3604a52ea0ca"
+    image: "public.ecr.aws/braintrust/codex-runtime@sha256:4ef87976bff73780bd4a6c8ee8d2a3d2a1c76ccacee434d88d41636f8496d7c6"
     vcpuCount: 1
     memoryMib: 2048
   extraEnvVars: []
@@ -408,7 +408,7 @@ aiGateway:
       targetAverageUtilization: 75
   image:
     repository: public.ecr.aws/braintrust/gateway
-    tag: v2.27.0
+    tag: v2.29.0
     pullPolicy: IfNotPresent
   service:
     # Optional name for service object. If not specified (empty), aiGateway.name is used.
@@ -468,7 +468,7 @@ brainstore:
   # Shared image configuration
   image:
     repository: public.ecr.aws/braintrust/brainstore
-    tag: v2.27.0
+    tag: v2.29.0
     pullPolicy: IfNotPresent
   # Locks backend configuration
   # Options: "redis" (default) or "objectStorage"
