@@ -110,13 +110,20 @@ uses the same URL. To override it for Loop only, set `BRAINTRUST_APP_URL` in
    ```
 
 3. Install the same primary chart version with your GKE values and the Loop
-   overlay from this directory. For Standard GKE, set `loopRuntime.nodeSelector`
+   overlay from this directory. Pass the selected runtime tag and guest image
+   last so retained overrides cannot put the runtime and workers on different
+   releases. For Standard GKE, set `loopRuntime.nodeSelector`
    to `{"braintrust/workload": "services"}` to use the services pool.
 
    ```sh
+   yq -e '{"loopRuntime": {
+     "image": {"tag": .loopRuntime.image.tag},
+     "sandbox": {"image": .loopRuntime.sandbox.image}
+   }}' primary-defaults.yaml > sandbox-primary-images.yaml
    helm --kube-context <primary> upgrade --install braintrust "$primary_chart" \
      --version "$primary_chart_version" --namespace braintrust --reset-then-reuse-values \
-     --values <your GKE values> --values braintrust/examples/gke-loop-runtime/values.yaml --wait
+     --values <your GKE values> --values braintrust/examples/gke-loop-runtime/values.yaml \
+     --values sandbox-primary-images.yaml --wait
    ```
 
 Worker `replicas` is a floor; the controller scales from demand and usable capacity
