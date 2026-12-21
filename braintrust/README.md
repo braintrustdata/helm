@@ -29,9 +29,11 @@ The Terraform outputs `gke_isolated_workers` and `loop_runtime_service_account`
 require GCP data-plane module v2.0.0 or newer.
 
 On AKS, use a version of the [Azure Terraform module](https://github.com/braintrustdata/terraform-azure-braintrust-data-plane)
-that exports `loopRuntime.sandbox.azureKeyVaultTls.keyVaultName`. Enable
-`create_sandbox_service` and set `sandbox_service_version_tag` to the Braintrust
-release to run. The overlay sets `loopRuntime.image.tag` to the same release, so
+that exports `loopRuntime.sandbox.azureKeyVaultTls.keyVaultName`. On the module's
+`v2` branch, `enable_loop_runtime` defaults to `true`; set it to `false` to opt out.
+When enabled, set `sandbox_service_version_tag` to the Braintrust release to run
+and map the module's `kubernetes` provider to the sandbox cluster. The overlay
+sets `loopRuntime.image.tag` to the same release, so
 Loop Runtime and the workers stay on one version. If your module version does
 not export the tag, set `loopRuntime.image.tag` to match yourself. After
 Terraform finishes, apply the overlay **last** to the existing application
