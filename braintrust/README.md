@@ -287,6 +287,21 @@ api:
 
 When enabled for a pool, that pool's `replicas` setting is ignored and the HPA controls the replica count. With `api.workloadIsolation.enabled`, ingest and background pools inherit these settings and can override `minReplicas` / `maxReplicas` under `api.workloadIsolation.<pool>.autoscaling`.
 
+## Gateway usage signing
+
+When the Gateway is enabled, the Gateway and API use the
+`braintrust-gateway-usage` Secret in their namespace. The EKS, GKE and AKS
+Terraform examples provision it automatically. The GKE app root creates it
+through the Helm release. No signing settings are required on these paths.
+
+For standalone Helm installations, the Secret and the Gateway's cloud signing
+permissions must be in place before installation or upgrade. Private keys stay
+in the cloud key service.
+
+During upgrades, existing signers remain active and all API pools also trust
+the new public key. If you pin the Gateway image or reuse previous values,
+check that the image supports your cloud. Gateway v2.29.0 supports AWS only.
+
 ## AI Gateway Autoscaling
 
 The AI Gateway autoscales by default at 70% CPU and 75% memory, the same as the AWS module. `minReplicas` defaults to `aiGateway.replicas` (2) and `maxReplicas` to the larger of 6 and `minReplicas`, so a custom `replicas` count is kept as the floor. It needs metrics-server, which GKE and AKS include; without it the gateway stays at `minReplicas`. Set `aiGateway.autoscaling.enabled: false` to use a fixed `aiGateway.replicas`.
