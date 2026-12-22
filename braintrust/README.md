@@ -289,32 +289,18 @@ When enabled for a pool, that pool's `replicas` setting is ignored and the HPA c
 
 ## Gateway usage signing
 
-With `aiGateway.enabled: true`, the Gateway and API use the
-`braintrust-gateway-usage` Secret in their namespace. The external EKS,
-standalone GKE and AKS Terraform examples create it during cluster setup.
-The GKE app root supplies the same configuration through the Braintrust
-release. Use one owner per namespace. No signing settings are needed on
-these install paths.
+When the Gateway is enabled, the Gateway and API use the
+`braintrust-gateway-usage` Secret in their namespace. The EKS, GKE and AKS
+Terraform examples provision it automatically. The GKE app root creates it
+through the Helm release. No signing settings are required on these paths.
 
-For a custom installation, provide the Secret before deploying the chart.
-It contains `GATEWAY_USAGE_SIGNING_PUBLIC_KEY` (base64 DER SPKI) and the
-following entries. Only the Gateway identity needs signing access. Private
-keys stay in the cloud key service.
+For standalone Helm installations, the Secret and the Gateway's cloud signing
+permissions must be in place before installation or upgrade. Private keys stay
+in the cloud key service.
 
-| Cloud | Additional Secret entries |
-| --- | --- |
-| AWS | `GATEWAY_USAGE_SIGNING_KEY_ARN` |
-| Google Cloud | `GATEWAY_USAGE_SIGNING_GCP_KEY_VERSION` |
-| Azure | `GATEWAY_USAGE_SIGNING_AZURE_KEY_ID` and `AZURE_CLIENT_ID` |
-
-For upgrades, provision the Secret first. Keep any existing signer in
-`aiGateway.extraEnvVars` and its matching verifier in `api.extraEnvVars`
-or the individual API pools. Every pool adds the new public key immediately.
-After all API pods have rolled out, remove the old signer override. Retain
-the old public key and permissions until old Gateway pods drain and their
-tokens expire. If you pin an image or reuse previous values, check that the
-Gateway supports the selected cloud signer. The v2.29.0 Gateway only
-supports AWS signing.
+During upgrades, existing signers remain active and all API pools also trust
+the new public key. If you pin the Gateway image or reuse previous values,
+check that the image supports your cloud. Gateway v2.29.0 supports AWS only.
 
 ## AI Gateway Autoscaling
 
