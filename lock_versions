@@ -1,6 +1,33 @@
 #!/usr/bin/env python3
-import sys
+import json
 import re
+import sys
+import urllib.error
+import urllib.parse
+import urllib.request
+
+ECR_PUBLIC = "https://public.ecr.aws"
+# Sandbox Service workers only prewarm digest-pinned guest images, so the
+# codex-runtime image is locked by digest instead of by tag.
+SANDBOX_GUEST_REPOSITORY = "braintrust/codex-runtime"
+MANIFEST_TYPES = ", ".join(
+    [
+        "application/vnd.oci.image.index.v1+json",
+        "application/vnd.docker.distribution.manifest.list.v2+json",
+        "application/vnd.oci.image.manifest.v1+json",
+        "application/vnd.docker.distribution.manifest.v2+json",
+    ]
+)
+VALUES_FILE = "braintrust/values.yaml"
+# The loop runtime's sandbox image must match a prewarm template on the
+# Sandbox Service workers, so the example keeps the same digest.
+SANDBOX_GUEST_FILES = [
+    VALUES_FILE,
+    "braintrust/examples/gke-loop-runtime/sandbox-service.yaml",
+]
+SANDBOX_GUEST_PATTERN = re.compile(
+    r"(public\.ecr\.aws/" + re.escape(SANDBOX_GUEST_REPOSITORY) + r")@sha256:[0-9a-f]{64}"
+)
 
 
 def show_help():
@@ -9,14 +36,39 @@ def show_help():
     print(
         "Updates container image tags in braintrust/values.yaml to the specified version"
     )
+    print(
+        "and pins the codex-runtime sandbox image to the digest published for that version."
+    )
     print("")
     print("Arguments:")
-    print("  version_tag    The version tag to set for both API and Brainstore images")
+    print("  version_tag    The version tag to set for the Braintrust service images")
     print("")
     print("Examples:")
     print(f"  {sys.argv[0]} v1.2.3")
-    print(f"  {sys.argv[0]} 0.9.0")
-    print(f"  {sys.argv[0]} latest")
+
+
+def ecr_public_digest(repository, tag):
+    """Return the manifest digest of a public ECR Public image, failing if it isn't published."""
+    scope = urllib.parse.quote(f"repository:{repository}:pull", safe="")
+    with urllib.request.urlopen(
+        f"{ECR_PUBLIC}/token/?scope={scope}", timeout=30
+    ) as response:
+        token = json.load(response)["token"]
+    request = urllib.request.Request(
+        f"{ECR_PUBLIC}/v2/{repository}/manifests/{urllib.parse.quote(tag, safe='')}",
+        method="HEAD",
+        headers={"Authorization": f"Bearer {token}", "Accept": MANIFEST_TYPES},
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=30) as response:
+            digest = response.headers.get("Docker-Content-Digest", "")
+    except urllib.error.HTTPError as error:
+        sys.exit(
+            f"Error: public.ecr.aws/{repository}:{tag} is not published ({error.code})."
+        )
+    if not re.fullmatch(r"sha256:[0-9a-f]{64}", digest):
+        sys.exit(f"Error: public.ecr.aws/{repository}:{tag} returned no sha256 digest.")
+    return digest
 
 
 def main():
@@ -31,22 +83,34 @@ def main():
         sys.exit(1)
 
     version_tag = sys.argv[1]
-    values_file = "braintrust/values.yaml"
+
+    # Resolve before writing anything, so a missing image leaves every file untouched.
+    sandbox_guest_digest = ecr_public_digest(SANDBOX_GUEST_REPOSITORY, version_tag)
 
     print(f"Updating container image tags to version: {version_tag}")
+    print(f"Pinning {SANDBOX_GUEST_REPOSITORY} to {sandbox_guest_digest}")
 
-    try:
-        with open(values_file, "r") as f:
+    updates = {}
+    for path in SANDBOX_GUEST_FILES:
+        with open(path, "r") as f:
             content = f.read()
 
-        # This is naive and will replace all tag values with the new version
-        content = re.sub(r"(tag: ).*", r"\1" + version_tag, content)
-        with open(values_file, "w") as f:
-            f.write(content)
+        if path == VALUES_FILE:
+            # This is naive and will replace all tag values with the new version
+            content = re.sub(r"(tag: ).*", r"\g<1>" + version_tag, content)
 
-    except Exception as e:
-        print(f"Error updating file: {e}")
-        sys.exit(1)
+        content, count = SANDBOX_GUEST_PATTERN.subn(
+            r"\g<1>@" + sandbox_guest_digest, content
+        )
+        if count == 0:
+            sys.exit(
+                f"Error: no digest-pinned {SANDBOX_GUEST_REPOSITORY} image found in {path}."
+            )
+        updates[path] = content
+
+    for path, content in updates.items():
+        with open(path, "w") as f:
+            f.write(content)
 
 
 if __name__ == "__main__":
