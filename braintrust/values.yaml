@@ -184,7 +184,7 @@ api:
         maxReplicas: 50
   image:
     repository: public.ecr.aws/braintrust/standalone-api
-    tag: v2.29.0
+    tag: v2.29.1
     pullPolicy: IfNotPresent
   service:
     # Optional name for service object. If not specified (empty), the api.name
@@ -307,7 +307,7 @@ loopRuntime:
   replicas: 1
   image:
     repository: public.ecr.aws/braintrust/loop-runtime
-    tag: v2.29.0
+    tag: v2.29.1
     pullPolicy: IfNotPresent
   # Separate worker chart, pinned with this release for the Terraform installer.
   sandboxServiceChart: "https://braintrust-cf-us-east-1.s3.amazonaws.com/sandbox-service/df3419f86af831dcd3193df0bb02498286e9a80653a898c2969543358e241f03/sandbox-service-0.1.0.tgz"
@@ -367,7 +367,7 @@ loopRuntime:
       address: ""
       sourceRanges: []
       url: ""
-    image: "public.ecr.aws/braintrust/codex-runtime@sha256:4ef87976bff73780bd4a6c8ee8d2a3d2a1c76ccacee434d88d41636f8496d7c6"
+    image: "public.ecr.aws/braintrust/codex-runtime@sha256:4542fd64a521057a9f6d8710f90a07c9319ff3e173a8cd38a48366295e83b453"
     vcpuCount: 1
     memoryMib: 2048
   extraEnvVars: []
@@ -407,7 +407,7 @@ aiGateway:
       targetAverageUtilization: 75
   image:
     repository: public.ecr.aws/braintrust/gateway
-    tag: v2.29.0
+    tag: v2.29.1
     pullPolicy: IfNotPresent
   service:
     # Optional name for service object. If not specified (empty), aiGateway.name is used.
@@ -467,7 +467,7 @@ brainstore:
   # Shared image configuration
   image:
     repository: public.ecr.aws/braintrust/brainstore
-    tag: v2.29.0
+    tag: v2.29.1
     pullPolicy: IfNotPresent
   # Locks backend configuration
   # Options: "redis" (default) or "objectStorage"

@@ -8,7 +8,7 @@ gitResources: true
 nodePrep:
   enabled: true
 prewarmTemplates:
-  - image: public.ecr.aws/braintrust/codex-runtime@sha256:4ef87976bff73780bd4a6c8ee8d2a3d2a1c76ccacee434d88d41636f8496d7c6
+  - image: public.ecr.aws/braintrust/codex-runtime@sha256:4542fd64a521057a9f6d8710f90a07c9319ff3e173a8cd38a48366295e83b453
     resources:
       vcpu_count: 1
       memory_mib: 2048
