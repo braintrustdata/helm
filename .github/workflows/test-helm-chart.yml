@@ -25,6 +25,7 @@ jobs:
 
       - name: Run unit tests
         run: |
+          ./lock_versions --check
           python3 -m unittest discover -s tests -p 'test_*.py'
           node --test tests/test_loop_runtime_tls.cjs
           helm unittest braintrust
