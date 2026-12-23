@@ -47,7 +47,8 @@ def lock_versions(content, version_tag, bundle, *, update_image_tags):
     if RELEASE_TAG.fullmatch(version_tag) and version_tag.removeprefix("v") != bundle["services_version"].removeprefix("v"):
         raise ValueError(f"Update VERSIONS.json with Sandbox Service artifacts for {version_tag}")
     if update_image_tags:
-        content = re.sub(r"(?m)^( +tag: ).*", lambda match: match[1] + version_tag, content)
+        quoted_tag = json.dumps(version_tag)
+        content = re.sub(r"(?m)^( +tag: ).*", lambda match: match[1] + quoted_tag, content)
     section = loop_values(content)
     loop = section[0]
     if not re.search(r"(?m)^  sandboxServiceImage:", loop):
@@ -70,6 +71,7 @@ def lock_chart(chart, values, bundle):
         **bundle,
         "runtime_tag": image_tag(loop),
         "worker_node_recovery": bool(re.search(r"(?m)^    kubernetesAuth:", loop)),
+        "sandbox_ca_kms": bool(re.search(r"(?m)^    caKmsKey:", loop)),
     }
     annotation = f"  {ANNOTATION}: {json.dumps(json.dumps(metadata, separators=(',', ':')))}"
     chart, count = re.subn(rf"(?m)^  {re.escape(ANNOTATION)}: .*", lambda _: annotation, chart)

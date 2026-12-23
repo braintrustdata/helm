@@ -1,6 +1,8 @@
 import json
 from pathlib import Path
 import runpy
+import shutil
+import subprocess
 import tempfile
 import unittest
 
@@ -29,7 +31,7 @@ class LockVersionsTest(unittest.TestCase):
             with self.subTest(version=version):
                 bundle = {**BUNDLE, "services_version": "v" + version.removeprefix("v")}
                 result = LOCKER["lock_versions"](VALUES, version, bundle, update_image_tags=True)
-                self.assertEqual(result.count(f"tag: {version}"), 2)
+                self.assertEqual(result.count(f'tag: "{version}"'), 2)
                 self.assertIn(f'sandboxServiceChart: "{bundle["worker_chart_url"]}"', result)
                 self.assertIn(f'sandboxServiceImage: "{bundle["worker_image"]}"', result)
                 self.assertIn(f'image: "{bundle["guest_image"]}"', result)
@@ -39,9 +41,26 @@ class LockVersionsTest(unittest.TestCase):
         for tag in ("latest", "custom-build", "1234567", "abc1234", "a" * 40):
             with self.subTest(tag=tag):
                 result = LOCKER["lock_versions"](VALUES, tag, BUNDLE, update_image_tags=True)
-                self.assertEqual(result.count(f"tag: {tag}"), 2)
+                self.assertEqual(result.count(f'tag: "{tag}"'), 2)
                 self.assertIn(BUNDLE["worker_chart_url"], result)
                 self.assertIn(BUNDLE["guest_image"], result)
+
+    def test_numeric_image_tag_renders_without_conversion(self):
+        with tempfile.TemporaryDirectory() as directory:
+            chart = Path(directory) / "braintrust"
+            shutil.copytree(ROOT / "braintrust", chart)
+            values = chart / "values.yaml"
+            values.write_text(LOCKER["lock_versions"](values.read_text(), "1234567", BUNDLE, update_image_tags=True))
+            rendered = subprocess.check_output([
+                "helm", "template", "test", str(chart), "--values", str(chart / "ci/values-google.yaml"),
+                "--set", "loopRuntime.enabled=true,loopRuntime.serviceAccount.googleServiceAccount=runtime@example.test,"
+                "loopRuntime.sandbox.dnsUrl=https://workers.example.test:9400,"
+                "loopRuntime.sandbox.egressGateway.address=10.0.0.8,"
+                "loopRuntime.sandbox.egressGateway.url=http://proxy.example.test:3128,"
+                "loopRuntime.sandbox.egressGateway.sourceRanges[0]=10.0.0.0/24",
+                "--show-only", "templates/loop-runtime-deployment.yaml",
+            ], text=True)
+            self.assertIn('image: "public.ecr.aws/braintrust/loop-runtime:1234567"', rendered)
 
     def test_missing_release_fails_instead_of_using_a_stale_bundle(self):
         with self.assertRaisesRegex(ValueError, "Update VERSIONS.json"):
@@ -54,10 +73,10 @@ class LockVersionsTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "invalid Sandbox Service artifacts"):
                 LOCKER["read_bundle"](lock)
 
-    def test_annotation_tracks_the_runtime_tag_and_recovery_capability(self):
-        values = VALUES.replace('    image: "old-guest"', '    kubernetesAuth: ""\n    image: "old-guest"')
+    def test_annotation_tracks_the_runtime_tag_and_chart_capabilities(self):
+        values = VALUES.replace('    image: "old-guest"', '    kubernetesAuth: ""\n    caKmsKey: ""\n    image: "old-guest"')
         chart = LOCKER["lock_chart"]("apiVersion: v2\n", values, BUNDLE)
         annotation = chart.split("braintrust.dev/sandbox-release: ", 1)[1]
         data = json.loads(json.loads(annotation))
-        self.assertEqual(data, {**BUNDLE, "runtime_tag": "old-loop", "worker_node_recovery": True})
+        self.assertEqual(data, {**BUNDLE, "runtime_tag": "old-loop", "worker_node_recovery": True, "sandbox_ca_kms": True})
         self.assertEqual(chart, LOCKER["lock_chart"](chart, values, BUNDLE))
