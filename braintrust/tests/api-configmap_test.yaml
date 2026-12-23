@@ -177,6 +177,58 @@ tests:
       - equal:
           path: metadata.namespace
           value: release-namespace
+      - equal:
+          path: data.BRAINSTORE_URL
+          value: "http://brainstore-reader.release-namespace:4000"
+      - equal:
+          path: data.BRAINSTORE_FAST_READER_URL
+          value: "http://brainstore-fastreader.release-namespace:4000"
+      - equal:
+          path: data.BRAINSTORE_WRITER_URL
+          value: "http://brainstore-writer.release-namespace:4000"
+
+  - it: should use the release namespace in Brainstore URLs when global.namespace is null
+    values:
+      - __fixtures__/base-values.yaml
+    set:
+      global.namespace: null
+    release:
+      namespace: "release-namespace"
+    asserts:
+      - equal:
+          path: data.BRAINSTORE_URL
+          value: "http://brainstore-reader.release-namespace:4000"
+      - equal:
+          path: data.BRAINSTORE_FAST_READER_URL
+          value: "http://brainstore-fastreader.release-namespace:4000"
+      - equal:
+          path: data.BRAINSTORE_WRITER_URL
+          value: "http://brainstore-writer.release-namespace:4000"
+
+  - it: should use the release namespace in Brainstore URLs when createNamespace is null
+    values:
+      - __fixtures__/base-values.yaml
+    set:
+      global.createNamespace: null
+      global.namespace: "custom-ns"
+    release:
+      namespace: "release-namespace"
+    asserts:
+      - equal:
+          path: data.BRAINSTORE_URL
+          value: "http://brainstore-reader.release-namespace:4000"
+
+  - it: should keep a custom Brainstore service name with the release namespace
+    values:
+      - __fixtures__/base-values.yaml
+    set:
+      brainstore.reader.service.name: "custom-reader"
+    release:
+      namespace: "release-namespace"
+    asserts:
+      - equal:
+          path: data.BRAINSTORE_URL
+          value: "http://custom-reader.release-namespace:4000"
 
   - it: should use global namespace when createNamespace is true
     values:
@@ -190,6 +242,15 @@ tests:
       - equal:
           path: metadata.namespace
           value: custom-ns
+      - equal:
+          path: data.BRAINSTORE_URL
+          value: "http://brainstore-reader.custom-ns:4000"
+      - equal:
+          path: data.BRAINSTORE_FAST_READER_URL
+          value: "http://brainstore-fastreader.custom-ns:4000"
+      - equal:
+          path: data.BRAINSTORE_WRITER_URL
+          value: "http://brainstore-writer.custom-ns:4000"
 
   - it: should configure AWS buckets when cloud is aws
     values:
