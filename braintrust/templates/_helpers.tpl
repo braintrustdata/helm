@@ -142,13 +142,33 @@ http://{{ .Values.api.service.name | default .Values.api.name }}:{{ .Values.api.
 {{/*
 Internal cluster URL for the AI Gateway service.
 */}}
+{{/*
+The AI Gateway is required: every API pool sends LLM requests through it.
+Values reused (helm upgrade --reuse-values) from a chart release before 6.6.0
+have no aiGateway map, and an API pool cannot opt out by setting GATEWAY_URL
+to an empty value. A pool can still point GATEWAY_URL at another gateway.
+*/}}
+{{- define "braintrust.aiGateway.validate" -}}
+{{- $gateway := .Values.aiGateway -}}
+{{- if not (and (kindIs "map" $gateway) $gateway.image $gateway.service) -}}
+{{- fail "aiGateway values are missing. The AI Gateway is required, and values reused from a chart release before 6.6.0 do not include it. Upgrade with --reset-then-reuse-values, or without --reuse-values." -}}
+{{- end -}}
+{{- range $pool := include "braintrust.apiPools" . | fromYamlArray -}}
+{{- range $env := $pool.config.extraEnvVars -}}
+{{- if and (kindIs "map" $env) (eq (toString $env.name) "GATEWAY_URL") (not (or $env.value $env.valueFrom)) -}}
+{{- fail (printf "The %s API pool sets GATEWAY_URL to an empty value in extraEnvVars. The AI Gateway is required; remove that override, or set it to another gateway's URL." $pool.role) -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+
 {{- define "braintrust.aiGatewayInternalUrl" -}}
 http://{{ .Values.aiGateway.service.name | default .Values.aiGateway.name }}.{{ include "braintrust.namespace" . }}:{{ .Values.aiGateway.service.port }}
 {{- end -}}
 
 {{/* Also supports reused values that predate the Gateway ServiceAccount. */}}
 {{- define "braintrust.aiGateway.serviceAccountName" -}}
-{{- (.Values.aiGateway.serviceAccount | default dict).name | default "braintrust-ai-gateway" -}}
+{{- ((.Values.aiGateway | default dict).serviceAccount | default dict).name | default "braintrust-ai-gateway" -}}
 {{- end -}}
 
 {{/*

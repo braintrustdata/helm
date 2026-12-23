@@ -443,33 +443,89 @@ tests:
           path: data.SKIP_PG_FOR_BRAINSTORE_OBJECTS
           value: "include:project_logs:abc123"
 
-  - it: should not include GATEWAY_URL when aiGateway useGateway is false
+  - it: should set GATEWAY_URL by default
     values:
       - __fixtures__/base-values.yaml
     release:
       namespace: "braintrust"
     asserts:
-      - isNull:
+      - equal:
           path: data.GATEWAY_URL
+          value: "http://braintrust-ai-gateway.braintrust:8080"
 
-  - it: should not include GATEWAY_URL when aiGateway is deployed but useGateway is false
+  - it: should set GATEWAY_URL when retained values set enabled and useGateway to false
     values:
       - __fixtures__/base-values.yaml
     set:
-      aiGateway.enabled: true
+      aiGateway.enabled: false
       aiGateway.useGateway: false
     release:
       namespace: "braintrust"
     asserts:
-      - isNull:
+      - equal:
           path: data.GATEWAY_URL
+          value: "http://braintrust-ai-gateway.braintrust:8080"
 
-  - it: should set GATEWAY_URL when aiGateway useGateway is true
+  - it: should fail with values reused from a chart release before 6.6.0
+    values:
+      - __fixtures__/base-values.yaml
+      - __fixtures__/pre-ai-gateway-values.yaml
+    release:
+      namespace: "braintrust"
+    asserts:
+      - failedTemplate:
+          errorPattern: "aiGateway values are missing"
+
+  - it: should fail when an API pool sets GATEWAY_URL to an empty value
     values:
       - __fixtures__/base-values.yaml
     set:
-      aiGateway.enabled: true
-      aiGateway.useGateway: true
+      api.extraEnvVars:
+        - name: GATEWAY_URL
+          value: ""
+    release:
+      namespace: "braintrust"
+    asserts:
+      - failedTemplate:
+          errorPattern: "The default API pool sets GATEWAY_URL to an empty value"
+
+  - it: should fail when an isolated API pool sets GATEWAY_URL to an empty value
+    values:
+      - __fixtures__/base-values.yaml
+    set:
+      api.workloadIsolation.enabled: true
+      api.workloadIsolation.background.extraEnvVars:
+        - name: GATEWAY_URL
+    release:
+      namespace: "braintrust"
+    asserts:
+      - failedTemplate:
+          errorPattern: "The background API pool sets GATEWAY_URL to an empty value"
+
+  - it: should allow an API pool to send requests to another gateway
+    values:
+      - __fixtures__/base-values.yaml
+    set:
+      api.extraEnvVars:
+        - name: GATEWAY_URL
+          value: "http://other-gateway:8080"
+    release:
+      namespace: "braintrust"
+    asserts:
+      - equal:
+          path: data.GATEWAY_URL
+          value: "http://braintrust-ai-gateway.braintrust:8080"
+
+  - it: should allow GATEWAY_URL from a secret in extraEnvVars
+    values:
+      - __fixtures__/base-values.yaml
+    set:
+      api.extraEnvVars:
+        - name: GATEWAY_URL
+          valueFrom:
+            secretKeyRef:
+              name: gateway
+              key: url
     release:
       namespace: "braintrust"
     asserts:
@@ -481,8 +537,6 @@ tests:
     values:
       - __fixtures__/base-values.yaml
     set:
-      aiGateway.enabled: true
-      aiGateway.useGateway: true
       aiGateway.service.name: "custom-ai-gateway"
     release:
       namespace: "braintrust"

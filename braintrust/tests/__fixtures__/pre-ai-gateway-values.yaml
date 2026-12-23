@@ -1,0 +1,4 @@
+# Simulate values retained by `helm upgrade --reuse-values` from a chart release
+# before 6.6.0, which had no aiGateway values. An explicit null removes the
+# chart defaults during Helm value coalescing.
+aiGateway: null
