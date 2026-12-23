@@ -1,8 +1,22 @@
 #!/usr/bin/env python3
+"""
+Locks the Braintrust services version and its Sandbox Service artifacts.
+
+VERSIONS.json is the lock. A release tag resolves the worker chart, worker image
+and guest image digests from ECR Public and writes them there, then updates the
+chart to match. It fails without writing anything if one of them isn't published.
+Custom tags change only the image tags and keep the locked artifacts. --current
+and --check use the lock as it is and make no network calls.
+"""
+
 import argparse
 import json
 from pathlib import Path
 import re
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
 
 
 RELEASE_TAG = re.compile(r"v?[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?")
@@ -10,11 +24,71 @@ LOCK_PATH = Path("VERSIONS.json")
 VALUES_PATH = Path("braintrust/values.yaml")
 CHART_PATH = Path("braintrust/Chart.yaml")
 ANNOTATION = "braintrust.dev/sandbox-release"
+ECR_PUBLIC = "https://public.ecr.aws"
+CHART_REPOSITORY = "braintrust/helm/sandbox-service"
+WORKER_REPOSITORY = "braintrust/sandbox-service"
+GUEST_REPOSITORY = "braintrust/codex-runtime"
+MANIFEST_TYPES = ", ".join([
+    "application/vnd.oci.image.index.v1+json",
+    "application/vnd.docker.distribution.manifest.list.v2+json",
+    "application/vnd.oci.image.manifest.v1+json",
+    "application/vnd.docker.distribution.manifest.v2+json",
+])
+
+
+def open_with_retry(request):
+    """Open a URL, retrying when ECR Public throttles anonymous requests or is briefly unavailable."""
+    for delay in (2, 5, 15, 30, None):
+        try:
+            return urllib.request.urlopen(request, timeout=30)
+        except urllib.error.HTTPError as error:
+            if delay is None or error.code not in (429, 500, 502, 503, 504):
+                raise
+        time.sleep(delay)
+
+
+def ecr_public_digest(repository, tag):
+    """Return the manifest digest of an ECR Public artifact, failing if it isn't published."""
+    scope = urllib.parse.quote(f"repository:{repository}:pull", safe="")
+    with open_with_retry(f"{ECR_PUBLIC}/token/?scope={scope}") as response:
+        token = json.load(response)["token"]
+    request = urllib.request.Request(
+        f"{ECR_PUBLIC}/v2/{repository}/manifests/{urllib.parse.quote(tag, safe='')}",
+        method="HEAD",
+        headers={"Authorization": f"Bearer {token}", "Accept": MANIFEST_TYPES},
+    )
+    try:
+        with open_with_retry(request) as response:
+            digest = response.headers.get("Docker-Content-Digest", "")
+    except urllib.error.HTTPError as error:
+        if error.code == 404:
+            raise ValueError(f"public.ecr.aws/{repository}:{tag} is not published") from error
+        raise ValueError(f"public.ecr.aws/{repository}:{tag} lookup failed ({error.code})") from error
+    if not re.fullmatch(r"sha256:[0-9a-f]{64}", digest):
+        raise ValueError(f"public.ecr.aws/{repository}:{tag} returned no sha256 digest")
+    return digest
+
+
+def resolve_bundle(version_tag):
+    # The worker chart is published as X.Y.Z for services release vX.Y.Z.
+    chart_version = version_tag.removeprefix("v")
+    services_version = f"v{chart_version}"
+    chart_digest = ecr_public_digest(CHART_REPOSITORY, chart_version)
+    worker_digest = ecr_public_digest(WORKER_REPOSITORY, services_version)
+    guest_digest = ecr_public_digest(GUEST_REPOSITORY, services_version)
+    return validate_bundle({
+        "services_version": services_version,
+        "worker_chart": f"oci://public.ecr.aws/{CHART_REPOSITORY}:{chart_version}@{chart_digest}",
+        "worker_image": f"public.ecr.aws/{WORKER_REPOSITORY}@{worker_digest}",
+        "guest_image": f"public.ecr.aws/{GUEST_REPOSITORY}@{guest_digest}",
+    })
 
 
 def read_bundle(path):
-    bundle = json.loads(path.read_text())
-    # The worker chart is published as X.Y.Z for services release vX.Y.Z.
+    return validate_bundle(json.loads(path.read_text()))
+
+
+def validate_bundle(bundle):
     chart_version = re.escape(bundle["services_version"].removeprefix("v"))
     if not (
         RELEASE_TAG.fullmatch(bundle["services_version"])
@@ -45,7 +119,7 @@ def image_tag(section):
 
 def lock_versions(content, version_tag, bundle, *, update_image_tags):
     if RELEASE_TAG.fullmatch(version_tag) and version_tag.removeprefix("v") != bundle["services_version"].removeprefix("v"):
-        raise ValueError(f"Update VERSIONS.json with Sandbox Service artifacts for {version_tag}")
+        raise ValueError(f"VERSIONS.json is locked to {bundle['services_version']}. Run ./lock_versions {version_tag}")
     if update_image_tags:
         quoted_tag = json.dumps(version_tag)
         content = re.sub(r"(?m)^( +tag: ).*", lambda match: match[1] + quoted_tag, content)
@@ -83,14 +157,18 @@ def lock_chart(chart, values, bundle):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Lock Helm images and sandbox artifacts from VERSIONS.json.")
+    parser = argparse.ArgumentParser(description="Lock Helm images and sandbox artifacts in VERSIONS.json and the chart.")
     mode = parser.add_mutually_exclusive_group(required=True)
-    mode.add_argument("version_tag", nargs="?", help="Services image tag")
+    mode.add_argument("version_tag", nargs="?", help="Services image tag. A release tag also locks its published sandbox artifacts")
     mode.add_argument("--current", action="store_true", help="Refresh the sandbox bundle for the current tag")
     mode.add_argument("--check", action="store_true", help="Verify chart values and OCI metadata match the lock")
     args = parser.parse_args()
     try:
-        bundle = read_bundle(LOCK_PATH)
+        # Resolve and compute everything before writing, so a failure leaves every file untouched.
+        if args.version_tag and RELEASE_TAG.fullmatch(args.version_tag):
+            bundle = resolve_bundle(args.version_tag)
+        else:
+            bundle = read_bundle(LOCK_PATH)
         values = VALUES_PATH.read_text()
         chart = CHART_PATH.read_text()
         tag = args.version_tag or image_tag(loop_values(values)[0])
@@ -100,6 +178,7 @@ def main():
             if values != locked_values or chart != locked_chart:
                 raise ValueError("Chart values or OCI metadata differ from VERSIONS.json. Run ./lock_versions --current")
         else:
+            LOCK_PATH.write_text(json.dumps(bundle, indent=2) + "\n")
             VALUES_PATH.write_text(locked_values)
             CHART_PATH.write_text(locked_chart)
     except (KeyError, TypeError, ValueError, OSError) as error:
