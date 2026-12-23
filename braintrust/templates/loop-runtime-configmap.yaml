@@ -19,6 +19,7 @@ metadata:
 # Matches the ECS Loop Runtime environment in the AWS Terraform module.
 data:
   BRAINTRUST_LEGACY_IDS: "true"
+  BRAINTRUST_LOOP_TRACKED_WAL_WRITES: "true"
   LOOP_RUNTIME_HOST: "0.0.0.0"
   LOOP_RUNTIME_PORT: {{ .Values.loopRuntime.service.port | quote }}
   LOOP_RUNTIME_DRAIN_TIMEOUT_SECONDS: "90"

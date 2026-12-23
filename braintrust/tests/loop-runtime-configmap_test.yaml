@@ -40,6 +40,9 @@ tests:
           path: data.BRAINTRUST_APP_URL
           value: https://www.braintrust.dev
       - equal:
+          path: data.BRAINTRUST_LOOP_TRACKED_WAL_WRITES
+          value: "true"
+      - equal:
           path: data.BRAINSTORE_INDEX_URI
           value: gs://test-brainstore-bucket/brainstore/index
       - equal:
