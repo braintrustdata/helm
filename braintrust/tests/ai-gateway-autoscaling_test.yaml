@@ -9,10 +9,24 @@ release:
   namespace: braintrust
 tests:
   - it: renders no HPA when the gateway is disabled
+    set:
+      aiGateway.enabled: false
     template: ai-gateway-hpa.yaml
     asserts:
       - hasDocuments:
           count: 0
+
+  - it: renders an HPA by default
+    template: ai-gateway-hpa.yaml
+    asserts:
+      - isKind:
+          of: HorizontalPodAutoscaler
+      - equal:
+          path: spec.minReplicas
+          value: 2
+      - equal:
+          path: spec.maxReplicas
+          value: 6
 
   - it: renders an HPA with AWS-parity defaults
     set:
