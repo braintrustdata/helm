@@ -31,6 +31,18 @@ tests:
           value: "50"
         template: loop-runtime-configmap.yaml
 
+  - it: should reject GKE autoscaling on Azure even if the API version was supplied
+    template: loop-runtime-hpa.yaml
+    values:
+      - __fixtures__/base-values.yaml
+      - __fixtures__/azure-values.yaml
+      - __fixtures__/loop-runtime-azure-values.yaml
+    set:
+      loopRuntime.autoscaling.enabled: true
+    asserts:
+      - failedTemplate:
+          errorMessage: "loopRuntime.autoscaling requires GKE. On Azure, set loopRuntime.replicas instead."
+
   - it: should reject a zero autoscaling minimum
     template: loop-runtime-hpa.yaml
     values: *values

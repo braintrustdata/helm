@@ -46,3 +46,24 @@ tests:
       - equal:
           path: spec.loadBalancerSourceRanges
           value: ["not-a-cidr", "2001:db8::/64"]
+
+  - it: should request the reserved address from the Azure internal load balancer
+    values:
+      - __fixtures__/base-values.yaml
+      - __fixtures__/azure-values.yaml
+      - __fixtures__/loop-runtime-azure-values.yaml
+    asserts:
+      - equal:
+          path: metadata.annotations["service.beta.kubernetes.io/azure-load-balancer-internal"]
+          value: "true"
+      - equal:
+          path: metadata.annotations["service.beta.kubernetes.io/azure-load-balancer-ipv4"]
+          value: 10.0.0.250
+      - notExists:
+          path: metadata.annotations["networking.gke.io/load-balancer-type"]
+      - notExists:
+          path: spec.loadBalancerIP
+      - equal:
+          path: spec.loadBalancerSourceRanges
+          value:
+            - 10.175.0.0/22
