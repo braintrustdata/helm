@@ -32,7 +32,7 @@ class LockVersionsTest(unittest.TestCase):
                 bundle = {**BUNDLE, "services_version": "v" + version.removeprefix("v")}
                 result = LOCKER["lock_versions"](VALUES, version, bundle, update_image_tags=True)
                 self.assertEqual(result.count(f'tag: "{version}"'), 2)
-                self.assertIn(f'sandboxServiceChart: "{bundle["worker_chart_url"]}"', result)
+                self.assertIn(f'sandboxServiceChart: "{bundle["worker_chart"]}"', result)
                 self.assertIn(f'sandboxServiceImage: "{bundle["worker_image"]}"', result)
                 self.assertIn(f'image: "{bundle["guest_image"]}"', result)
                 self.assertIn('image: "keep"', result)
@@ -42,7 +42,7 @@ class LockVersionsTest(unittest.TestCase):
             with self.subTest(tag=tag):
                 result = LOCKER["lock_versions"](VALUES, tag, BUNDLE, update_image_tags=True)
                 self.assertEqual(result.count(f'tag: "{tag}"'), 2)
-                self.assertIn(BUNDLE["worker_chart_url"], result)
+                self.assertIn(BUNDLE["worker_chart"], result)
                 self.assertIn(BUNDLE["guest_image"], result)
 
     def test_numeric_image_tag_renders_without_conversion(self):
@@ -66,12 +66,28 @@ class LockVersionsTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Update VERSIONS.json"):
             LOCKER["lock_versions"](VALUES, "v2.0.0", BUNDLE, update_image_tags=True)
 
-    def test_worker_archive_url_must_match_the_locked_checksum(self):
+    def test_worker_chart_must_be_the_digest_pinned_ecr_release(self):
+        repository = "oci://public.ecr.aws/braintrust/helm/sandbox-service"
+        digest = "sha256:" + "a" * 64
         with tempfile.TemporaryDirectory() as directory:
             lock = Path(directory) / "VERSIONS.json"
-            lock.write_text(json.dumps({**BUNDLE, "worker_chart_sha256": "0" * 64}))
-            with self.assertRaisesRegex(ValueError, "invalid Sandbox Service artifacts"):
-                LOCKER["read_bundle"](lock)
+            for version, chart in (
+                ("v2.27.0", f"{repository}:2.27.0"),
+                ("v2.27.0", f"{repository}@{digest}"),
+                ("v2.27.0", f"{repository}:v2.27.0@{digest}"),
+                ("v2.27.0", f"{repository}:2.26.0@{digest}"),
+                ("v2.27.0", f"oci://example.com/sandbox-service:2.27.0@{digest}"),
+                ("v2.27.0", "https://charts.example/sandbox-service-2.27.0.tgz"),
+            ):
+                with self.subTest(chart=chart):
+                    lock.write_text(json.dumps({**BUNDLE, "services_version": version, "worker_chart": chart}))
+                    with self.assertRaisesRegex(ValueError, "invalid Sandbox Service artifacts"):
+                        LOCKER["read_bundle"](lock)
+            for version in ("2.27.0", "2.27.0-rc.1"):
+                with self.subTest(version=version):
+                    bundle = {**BUNDLE, "services_version": f"v{version}", "worker_chart": f"{repository}:{version}@{digest}"}
+                    lock.write_text(json.dumps(bundle))
+                    self.assertEqual(LOCKER["read_bundle"](lock), bundle)
 
     def test_annotation_tracks_the_runtime_tag_and_chart_capabilities(self):
         values = VALUES.replace('    image: "old-guest"', '    kubernetesAuth: ""\n    caKmsKey: ""\n    image: "old-guest"')

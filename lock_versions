@@ -14,13 +14,13 @@ ANNOTATION = "braintrust.dev/sandbox-release"
 
 def read_bundle(path):
     bundle = json.loads(path.read_text())
-    checksum = bundle["worker_chart_sha256"]
+    # The worker chart is published as X.Y.Z for services release vX.Y.Z.
+    chart_version = re.escape(bundle["services_version"].removeprefix("v"))
     if not (
         RELEASE_TAG.fullmatch(bundle["services_version"])
-        and re.fullmatch(r"[0-9a-f]{64}", checksum)
         and re.fullmatch(
-            rf"https://braintrust-cf-us-east-1[.]s3[.]amazonaws[.]com/sandbox-service/{checksum}/sandbox-service-[A-Za-z0-9._-]+[.]tgz",
-            bundle["worker_chart_url"],
+            rf"oci://public[.]ecr[.]aws/braintrust/helm/sandbox-service:{chart_version}@sha256:[0-9a-f]{{64}}",
+            bundle["worker_chart"],
         )
         and re.fullmatch(r"public[.]ecr[.]aws/braintrust/sandbox-service[:@][^ /]+", bundle["worker_image"])
         and re.fullmatch(r"public[.]ecr[.]aws/braintrust/codex-runtime@sha256:[0-9a-f]{64}", bundle["guest_image"])
@@ -54,7 +54,7 @@ def lock_versions(content, version_tag, bundle, *, update_image_tags):
     if not re.search(r"(?m)^  sandboxServiceImage:", loop):
         loop = loop.replace("  sandboxServiceChart:", '  sandboxServiceImage: ""\n  sandboxServiceChart:', 1)
     fields = {
-        "  sandboxServiceChart": "worker_chart_url",
+        "  sandboxServiceChart": "worker_chart",
         "  sandboxServiceImage": "worker_image",
         "    image": "guest_image",
     }

@@ -230,11 +230,13 @@ jobs:
           # Add Braintrust Services version information if provided
           if [ "$SERVICES_VERSION" != "" ]; then
             CODEX_RUNTIME_DIGEST=$(grep -oE 'codex-runtime@sha256:[0-9a-f]{64}' $CHART_PATH/values.yaml | head -n1 | cut -d@ -f2)
+            SANDBOX_CHART=$(sed -n 's/^  sandboxServiceChart: "\(.*\)"$/\1/p' $CHART_PATH/values.yaml)
             cat >> current_notes.md << EOF
 
           ## 🔧 Braintrust Services
           * Updated Braintrust Services to \`$SERVICES_VERSION\`
           * Pinned the codex-runtime sandbox image to \`$CODEX_RUNTIME_DIGEST\`
+          * Pinned the Sandbox Service chart to \`$SANDBOX_CHART\`
           EOF
           fi
 

@@ -87,26 +87,21 @@ uses the same URL. To override it for Loop only, set `BRAINTRUST_APP_URL` in
 
 2. Read the release bundle from the selected primary chart, then install the
    workers. Set the discovery hostname in `sandbox-service.yaml` before rendering
-   it. The checksum comes from the worker chart URL.
+   it. The worker chart reference is pinned by digest, so Helm verifies the pull.
 
    ```sh
    primary_chart_version='<published chart version>'
    primary_chart='oci://public.ecr.aws/braintrust/helm/braintrust'
    helm show values "$primary_chart" --version "$primary_chart_version" > primary-defaults.yaml
-   worker_chart_url=$(yq -er '.loopRuntime.sandboxServiceChart' primary-defaults.yaml)
-   worker_chart="${worker_chart_url##*/}"
-   worker_chart_path="${worker_chart_url%/*}"
-   worker_chart_sha256="${worker_chart_path##*/}"
+   worker_chart=$(yq -er '.loopRuntime.sandboxServiceChart' primary-defaults.yaml)
    yq -e '.image = load("primary-defaults.yaml").loopRuntime.sandboxServiceImage |
      .prewarmTemplates[0].image = load("primary-defaults.yaml").loopRuntime.sandbox.image |
      select(.image != null and .image != "" and
        .prewarmTemplates[0].image != null and .prewarmTemplates[0].image != "")' \
      braintrust/examples/gke-loop-runtime/sandbox-service.yaml > sandbox-worker-values.yaml
 
-   curl -fsSL "$worker_chart_url" -o "$worker_chart" &&
-     printf '%s  %s\n' "$worker_chart_sha256" "$worker_chart" | shasum -a 256 -c - &&
-     helm --kube-context <worker> upgrade --install sandbox-service "./$worker_chart" \
-       --namespace braintrust-sandbox --values sandbox-worker-values.yaml --wait
+   helm --kube-context <worker> upgrade --install sandbox-service "$worker_chart" \
+     --namespace braintrust-sandbox --values sandbox-worker-values.yaml --wait
    ```
 
 3. Install the same primary chart version with your GKE values and the Loop
@@ -133,9 +128,10 @@ or at those limits.
 
 ## Filesystem retention
 
-The automatic infrastructure bootstrap enables filesystem retention and supplies
-the checkpoint store. The following overlay steps apply only to custom worker
-installations. Keep the worker chart, worker image and Loop Runtime compatible.
+The worker chart always retains filesystems; a checkpoint store makes them survive
+worker replacement. The automatic infrastructure bootstrap supplies the store. The
+following overlay steps apply only to custom worker installations. Keep the worker
+chart, worker image and Loop Runtime compatible.
 
 Apply the GCP checkpoint-storage update first, then copy
 `gke_isolated_workers.checkpoint_store` into `sandbox-service-retention.yaml`.
@@ -144,12 +140,12 @@ Only worker nodes receive checkpoint-bucket access through their node identity.
 Apply the overlay using the same published worker chart and image as above:
 
 ```sh
-helm --kube-context <worker> upgrade --install sandbox-service "./$worker_chart" \
+helm --kube-context <worker> upgrade --install sandbox-service "$worker_chart" \
   --namespace braintrust-sandbox --values sandbox-worker-values.yaml \
   --values braintrust/examples/gke-loop-runtime/sandbox-service-retention.yaml --wait
 ```
 
-With `--reuse-values`, explicitly set both retention values and a compatible image.
+With `--reuse-values`, explicitly set `checkpointStore` and a compatible image.
 The controller owns scaling and draining; retain its eviction protections.
 
 Upgrade replacements default to a 15-minute drain deadline; expiry can lose active
