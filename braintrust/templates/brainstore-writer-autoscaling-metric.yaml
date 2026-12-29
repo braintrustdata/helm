@@ -1,0 +1,39 @@
+{{- $autoscaling := include "braintrust.brainstoreWriter.autoscaling" . | fromYaml -}}
+{{- if $autoscaling.enabled }}
+{{- $writer := .Values.brainstore.writer }}
+apiVersion: autoscaling.gke.io/v1beta1
+kind: AutoscalingMetric
+metadata:
+  name: {{ $writer.name }}
+  namespace: {{ include "braintrust.namespace" . }}
+  {{- with (merge (deepCopy ($writer.labels | default dict)) .Values.global.labels) }}
+  labels:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  {{- with dig "annotations" "autoscalingMetric" dict $writer }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  metrics:
+  - pod:
+      selector:
+        matchLabels:
+          app: {{ $writer.name }}
+      containers:
+      - endpoint:
+          # A named port limits discovery to the writer container, excluding init containers.
+          port: writer-metrics
+          path: {{ $autoscaling.metricsPath }}
+        metrics:
+        - gauge:
+            # GKE gauge names must match ^[a-z]([-a-z0-9]*[a-z0-9])?
+            name: brainstore-compaction-queue-size
+            prometheusMetricName: brainstore_backfill_compaction_queue_size
+        - gauge:
+            name: brainstore-merge-loop-segments
+            prometheusMetricName: brainstore_backfill_merge_loop_segments
+        - gauge:
+            name: brainstore-indexing-permits-utilization
+            prometheusMetricName: brainstore_indexing_permits_utilization
+{{- end }}

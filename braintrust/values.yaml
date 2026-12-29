@@ -631,10 +631,50 @@ brainstore:
       deployment: {}
       service: {}
       pod: {}
+      hpa: {}
+      autoscalingMetric: {}
     podDisruptionBudget:
       enabled: false
       maxUnavailable: 1
+    # With autoscaling enabled, the HPA controls the replica count and this value is ignored.
     replicas: 1
+    # Autoscale writers on GKE from Brainstore metrics.
+    # See "GKE Brainstore Writer Autoscaling" in the README before you enable this.
+    autoscaling:
+      enabled: false
+      minReplicas: 1
+      maxReplicas: 10
+      # Metrics path on the writer port.
+      metricsPath: /metrics
+      # Average queued compactions per writer.
+      compactionQueueSize:
+        targetAverageValue: "15"
+      # Cluster-wide merge-loop backlog in segments.
+      mergeLoopSegments:
+        targetAverageValue: "400"
+      # Average share of indexing permits in use, 0-1.
+      indexingPermitsUtilization:
+        scaleUpAbove: "0.95"
+        scaleDownBelow: "0.7"
+      # Add writers quickly. Remove one writer at most every 15 minutes.
+      behavior:
+        scaleUp:
+          stabilizationWindowSeconds: 180
+          selectPolicy: Max
+          policies:
+            - type: Percent
+              value: 25
+              periodSeconds: 60
+            - type: Pods
+              value: 1
+              periodSeconds: 60
+        scaleDown:
+          stabilizationWindowSeconds: 1800
+          selectPolicy: Min
+          policies:
+            - type: Pods
+              value: 1
+              periodSeconds: 900
     minReadySeconds: 0
     progressDeadlineSeconds: 600
     strategy:
