@@ -185,3 +185,85 @@ tests:
       - equal:
           path: spec.template.spec.containers[0].image
           value: test/loop-runtime:1234567
+
+  - it: should mount the sandbox client TLS from Key Vault with Azure workload identity
+    values: &azure
+      - __fixtures__/base-values.yaml
+      - __fixtures__/azure-values.yaml
+      - __fixtures__/loop-runtime-azure-values.yaml
+    template: loop-runtime-deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.metadata.labels["azure.workload.identity/use"]
+          value: "true"
+      - notExists:
+          path: spec.template.metadata.labels["gke-workload-identity/use"]
+      - notExists:
+          path: spec.template.metadata.annotations["iam.gke.io/gcp-service-account"]
+      - equal: &sandbox-checksum
+          path: spec.template.metadata.annotations["checksum/sandbox-tls"]
+          value: c82f4ad6c66a200313bc9dce9f31b8340e1bbd75e241815f981b3bebbe2fd1f6
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: sandbox-tls
+            csi:
+              driver: secrets-store.csi.k8s.io
+              readOnly: true
+              volumeAttributes:
+                secretProviderClass: braintrust-loop-runtime-sandbox-tls
+      # Loop Runtime reads Blob Storage with its workload identity.
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          any: true
+          content:
+            name: AZURE_STORAGE_CONNECTION_STRING
+
+  - it: should roll Loop Runtime pods when the Key Vault TLS secret names change
+    values: *azure
+    set:
+      loopRuntime.sandbox.azureKeyVaultTls.clientCertSecretName: bt-sandbox-client-cert-2
+    template: loop-runtime-deployment.yaml
+    asserts:
+      - notEqual: *sandbox-checksum
+
+  - it: should roll Loop Runtime when only the sandbox vault changes
+    values: *azure
+    set:
+      loopRuntime.sandbox.azureKeyVaultTls.keyVaultName: other-sandbox-pki
+    template: loop-runtime-deployment.yaml
+    asserts:
+      - notEqual: *sandbox-checksum
+
+  - it: should leave the sandbox checksum alone when the application vault changes
+    values: *azure
+    set:
+      azure.keyVaultName: other-app-vault
+    template: loop-runtime-deployment.yaml
+    asserts:
+      - equal: *sandbox-checksum
+
+  - it: should roll Loop Runtime when its client ID changes
+    values: *azure
+    set:
+      loopRuntime.serviceAccount.azureClientId: another-client
+    template: loop-runtime-deployment.yaml
+    asserts:
+      - notEqual: *sandbox-checksum
+
+  - it: should roll Loop Runtime when its tenant changes
+    values: *azure
+    set:
+      azure.tenantId: another-tenant
+    template: loop-runtime-deployment.yaml
+    asserts:
+      - notEqual: *sandbox-checksum
+
+  - it: should not add the Key Vault TLS checksum on GKE
+    values:
+      - __fixtures__/base-values.yaml
+      - __fixtures__/loop-runtime-values.yaml
+    template: loop-runtime-deployment.yaml
+    asserts:
+      - notExists:
+          path: spec.template.metadata.annotations["checksum/sandbox-tls"]

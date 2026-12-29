@@ -169,9 +169,10 @@ predates Loop Runtime have no loopRuntime map, which means disabled.
 {{- fail $missingDefaults -}}
 {{- end -}}
 {{- end -}}
-{{- if ne .Values.cloud "google" -}}
-{{- fail "loopRuntime.enabled requires cloud: google. On AWS, Loop Runtime runs on ECS through the Terraform module." -}}
+{{- if not (has .Values.cloud (list "google" "azure")) -}}
+{{- fail "loopRuntime.enabled requires cloud: google or azure. On AWS, Loop Runtime runs on ECS through the Terraform module." -}}
 {{- end -}}
+{{- $azure := eq .Values.cloud "azure" -}}
 {{- /* Reused values can provide each outer map while still omitting nested defaults. */ -}}
 {{- range $value := list $runtime.name $runtime.image.pullPolicy $runtime.service.type $runtime.service.portName $runtime.serviceAccount.name -}}
 {{- if or (not (kindIs "string" $value)) (eq (trim (toString $value)) "") -}}
@@ -185,6 +186,9 @@ predates Loop Runtime have no loopRuntime map, which means disabled.
 {{- end -}}
 {{- end -}}
 {{- $secret := index $sandbox "clientTlsSecret" -}}
+{{- if and $azure $secret -}}
+{{- fail "loopRuntime.sandbox.clientTlsSecret is not supported on azure; set loopRuntime.sandbox.azureKeyVaultTls instead" -}}
+{{- end -}}
 {{- if and (not (kindIs "invalid" $secret)) (not (kindIs "string" $secret)) -}}
 {{- fail "loopRuntime.sandbox.clientTlsSecret must be a Secret Manager version reference or empty" -}}
 {{- end -}}
@@ -192,19 +196,50 @@ predates Loop Runtime have no loopRuntime map, which means disabled.
 {{- fail "loopRuntime.sandbox.clientTlsSecret must be a Secret Manager version reference or empty" -}}
 {{- end -}}
 {{- $egress := $sandbox.egressGateway | default dict -}}
-{{- $_ := required "objectStorage.google.brainstoreBucket is required" .Values.objectStorage.google.brainstoreBucket -}}
-{{- $_ := required "objectStorage.google.apiBucket is required" .Values.objectStorage.google.apiBucket -}}
-{{- range $path, $value := dict
+{{- $required := dict
   "loopRuntime.image.repository" $runtime.image.repository
   "loopRuntime.image.tag" ($runtime.image.tag | default "" | toString)
-  "loopRuntime.serviceAccount.googleServiceAccount" $runtime.serviceAccount.googleServiceAccount
   "loopRuntime.sandbox.dnsUrl" $sandbox.dnsUrl
   "loopRuntime.sandbox.image" $sandbox.image
   "loopRuntime.sandbox.egressGateway.address" $egress.address
   "loopRuntime.sandbox.egressGateway.url" $egress.url
 -}}
+{{- if $azure -}}
+{{- $config := .Values.azure | default dict -}}
+{{- $storage := (.Values.objectStorage | default dict).azure | default dict -}}
+{{- $tls := $sandbox.azureKeyVaultTls | default dict -}}
+{{- if not (kindIs "map" $tls) -}}
+{{- fail "loopRuntime.sandbox.azureKeyVaultTls must be a map" -}}
+{{- end -}}
+{{- $_ := set $required "loopRuntime.sandbox.azureKeyVaultTls.keyVaultName" $tls.keyVaultName -}}
+{{- $_ := set $required "loopRuntime.serviceAccount.azureClientId" $runtime.serviceAccount.azureClientId -}}
+{{- $_ := set $required "loopRuntime.sandbox.azureKeyVaultTls.clientCertSecretName" $tls.clientCertSecretName -}}
+{{- $_ := set $required "loopRuntime.sandbox.azureKeyVaultTls.clientKeySecretName" $tls.clientKeySecretName -}}
+{{- $_ := set $required "loopRuntime.sandbox.azureKeyVaultTls.serverCaSecretName" $tls.serverCaSecretName -}}
+{{- if $config.enableAzureKeyVaultDriver -}}
+{{- $_ := set $required "azure.keyVaultName" $config.keyVaultName -}}
+{{- end -}}
+{{- $_ := set $required "azure.tenantId" $config.tenantId -}}
+{{- $_ := set $required "objectStorage.azure.storageAccountName" $storage.storageAccountName -}}
+{{- $_ := set $required "objectStorage.azure.brainstoreContainer" $storage.brainstoreContainer -}}
+{{- $_ := set $required "objectStorage.azure.codeBundleContainer" $storage.codeBundleContainer -}}
+{{- else -}}
+{{- $_ := required "objectStorage.google.brainstoreBucket is required" .Values.objectStorage.google.brainstoreBucket -}}
+{{- $_ := required "objectStorage.google.apiBucket is required" .Values.objectStorage.google.apiBucket -}}
+{{- $_ := set $required "loopRuntime.serviceAccount.googleServiceAccount" $runtime.serviceAccount.googleServiceAccount -}}
+{{- end -}}
+{{- range $path, $value := $required -}}
 {{- if or (not (kindIs "string" $value)) (eq (trim (toString $value)) "") -}}
 {{- fail (printf "%s is required" $path) -}}
+{{- end -}}
+{{- end -}}
+{{- if $azure -}}
+{{- $vault := $sandbox.azureKeyVaultTls.keyVaultName -}}
+{{- if or (not (regexMatch "^[A-Za-z][A-Za-z0-9-]{1,22}[A-Za-z0-9]$" $vault)) (contains "--" $vault) -}}
+{{- fail "loopRuntime.sandbox.azureKeyVaultTls.keyVaultName must be a valid Azure Key Vault name" -}}
+{{- end -}}
+{{- if eq (lower $vault) (lower (.Values.azure.keyVaultName | default "" | toString | trim)) -}}
+{{- fail "loopRuntime.sandbox.azureKeyVaultTls.keyVaultName must differ from azure.keyVaultName" -}}
 {{- end -}}
 {{- end -}}
 {{- if not $egress.sourceRanges -}}
@@ -223,6 +258,9 @@ predates Loop Runtime have no loopRuntime map, which means disabled.
 {{- end -}}
 {{- if and (include "braintrust.loopRuntime.enabled" .) $config.enabled -}}
 {{- include "braintrust.loopRuntime.validate" . -}}
+{{- if eq .Values.cloud "azure" -}}
+{{- fail "loopRuntime.autoscaling requires GKE. On Azure, set loopRuntime.replicas instead." -}}
+{{- end -}}
 {{- if not (.Capabilities.APIVersions.Has "autoscaling.gke.io/v1beta1") -}}
 {{- fail "loopRuntime.autoscaling requires the AutoscalingMetric API (autoscaling.gke.io/v1beta1). For helm template, pass --api-versions=autoscaling.gke.io/v1beta1." -}}
 {{- end -}}
