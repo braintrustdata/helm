@@ -20,6 +20,9 @@ pools:
       - path: /attachment/status
         pathType: exact
         method: POST
+      - path: /v1/ingest/vercel/logs
+        pathType: exact
+        method: POST
   background:
     routes:
       # Keep this distinct from the trailing-slash prefix. Istio URI
