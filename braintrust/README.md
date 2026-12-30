@@ -556,7 +556,7 @@ This version introduces opt-in no-PG mode, allowing Brainstore to store objects 
 
 This version also adds first-class `brainstoreWalFooterVersion` support and auto-derived `BRAINSTORE_RESPONSE_CACHE_URI` / `BRAINSTORE_CODE_BUNDLE_URI` from existing `objectStorage` config.
 
-### AI Gateway required
+### Version 8
 
 The chart always deploys the AI Gateway and routes every API pool's LLM requests
 through it. `aiGateway.enabled` and `aiGateway.useGateway` are removed; existing
