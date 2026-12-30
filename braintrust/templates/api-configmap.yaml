@@ -111,9 +111,8 @@ data:
   {{- if or .Values.brainstoreWalFooterVersion .Values.skipPgForBrainstoreObjects }}
   BRAINSTORE_WAL_USE_EFFICIENT_FORMAT: "true"
   {{- end }}
-  {{- if (.Values.aiGateway | default dict).useGateway }}
+  {{- include "braintrust.aiGateway.validate" . }}
   GATEWAY_URL: {{ include "braintrust.aiGatewayInternalUrl" . | quote }}
-  {{- end }}
   {{- if include "braintrust.loopRuntime.enabled" . }}
   LOOP_RUNTIME_URL: {{ include "braintrust.loopRuntimeInternalUrl" . | quote }}
   {{- end }}

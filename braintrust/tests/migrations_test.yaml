@@ -376,7 +376,7 @@ tests:
 
   - it: gates the optional AI Gateway
     template: ai-gateway-deployment.yaml
-    set: {"aiGateway.enabled": true}
+    set: {}
     asserts:
       - {"equal": {"path": "spec.template.spec.initContainers[0].name", "value": "wait-for-migrations"}}
       - {"equal": {"path": "spec.template.spec.automountServiceAccountToken", "value": false}}
@@ -416,31 +416,31 @@ tests:
 
   - it: removes migration wait when disabled in brainstore-reader-deployment.yaml
     template: brainstore-reader-deployment.yaml
-    set: {"deploymentOrdering.enabled": false, "aiGateway.enabled": true}
+    set: {"deploymentOrdering.enabled": false}
     asserts:
       - {"isNull": {"path": "spec.template.spec.initContainers"}}
 
   - it: removes migration wait when disabled in brainstore-writer-deployment.yaml
     template: brainstore-writer-deployment.yaml
-    set: {"deploymentOrdering.enabled": false, "aiGateway.enabled": true}
+    set: {"deploymentOrdering.enabled": false}
     asserts:
       - {"isNull": {"path": "spec.template.spec.initContainers"}}
 
   - it: removes migration wait when disabled in brainstore-fastreader-deployment.yaml
     template: brainstore-fastreader-deployment.yaml
-    set: {"deploymentOrdering.enabled": false, "aiGateway.enabled": true}
+    set: {"deploymentOrdering.enabled": false}
     asserts:
       - {"isNull": {"path": "spec.template.spec.initContainers"}}
 
   - it: removes migration wait when disabled in brainstore-automationwriter-deployment.yaml
     template: brainstore-automationwriter-deployment.yaml
-    set: {"deploymentOrdering.enabled": false, "aiGateway.enabled": true}
+    set: {"deploymentOrdering.enabled": false}
     asserts:
       - {"isNull": {"path": "spec.template.spec.initContainers"}}
 
   - it: removes migration wait when disabled in ai-gateway-deployment.yaml
     template: ai-gateway-deployment.yaml
-    set: {"deploymentOrdering.enabled": false, "aiGateway.enabled": true}
+    set: {"deploymentOrdering.enabled": false}
     asserts:
       - {"isNull": {"path": "spec.template.spec.initContainers"}}
 
@@ -619,7 +619,6 @@ tests:
   - it: uses the shared API floor for Gateway startup
     template: ai-gateway-deployment.yaml
     set:
-      aiGateway.enabled: true
       api.image.tag: v2.15.0
     asserts:
       - contains:

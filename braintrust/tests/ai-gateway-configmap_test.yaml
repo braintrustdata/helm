@@ -2,20 +2,30 @@ suite: test AI gateway configmap template
 templates:
   - ai-gateway-configmap.yaml
 tests:
-  - it: should not render when ai-gateway is disabled
+  - it: should render by default, because the gateway is required
     values:
       - __fixtures__/base-values.yaml
     release:
       namespace: "braintrust"
     asserts:
       - hasDocuments:
-          count: 0
+          count: 1
+
+  - it: should render when retained values set enabled and useGateway to false
+    values:
+      - __fixtures__/base-values.yaml
+    set:
+      aiGateway.enabled: false
+      aiGateway.useGateway: false
+    release:
+      namespace: "braintrust"
+    asserts:
+      - hasDocuments:
+          count: 1
 
   - it: should render ai-gateway configmap when enabled
     values:
       - __fixtures__/base-values.yaml
-    set:
-      aiGateway.enabled: true
     release:
       namespace: "braintrust"
     asserts:
@@ -60,7 +70,6 @@ tests:
     values:
       - __fixtures__/base-values.yaml
     set:
-      aiGateway.enabled: true
       api.unsafeUrlRequestMode: " proxy "
       api.urlSecurityDnsServers: " 1.1.1.1,8.8.8.8 "
       api.urlSecurityAllowCidrs: " 10.0.0.0/8,192.168.0.0/16 "
@@ -81,7 +90,6 @@ tests:
     values:
       - __fixtures__/base-values.yaml
     set:
-      aiGateway.enabled: true
       aiGateway.region: "us-east-1"
     release:
       namespace: "braintrust"
@@ -94,7 +102,6 @@ tests:
     values:
       - __fixtures__/base-values.yaml
     set:
-      aiGateway.enabled: true
       aiGateway.region: "us-east-1"
       global.controlPlaneTelemetry: "status,metrics,usage,logs"
     release:
@@ -108,7 +115,6 @@ tests:
     values:
       - __fixtures__/base-values.yaml
     set:
-      aiGateway.enabled: true
       aiGateway.region: "us-east-1"
       aiGateway.braintrustApiUrl: "https://api.example.com"
     release:
@@ -122,7 +128,6 @@ tests:
     values:
       - __fixtures__/base-values.yaml
     set:
-      aiGateway.enabled: true
       global.controlPlaneTelemetry: ""
     release:
       namespace: "braintrust"
@@ -134,7 +139,6 @@ tests:
     values:
       - __fixtures__/base-values.yaml
     set:
-      aiGateway.enabled: true
       aiGateway.braintrustAppUrl: "https://www.braintrust.dev/"
     release:
       namespace: "braintrust"
@@ -147,7 +151,6 @@ tests:
     values:
       - __fixtures__/base-values.yaml
     set:
-      aiGateway.enabled: true
       aiGateway.braintrustAppUrl: "https://control.example.com"
     release:
       namespace: "braintrust"
@@ -160,7 +163,6 @@ tests:
     values:
       - __fixtures__/base-values.yaml
     set:
-      aiGateway.enabled: true
       aiGateway.braintrustAppUrl: "https://control.example.com/"
     release:
       namespace: "braintrust"
@@ -173,7 +175,6 @@ tests:
     values:
       - __fixtures__/base-values.yaml
     set:
-      aiGateway.enabled: true
       global.orgName: " example.com "
       global.allowedOrgIds: " 00000000-0000-4000-8000-000000000001,00000000-0000-4000-8000-000000000002 "
     asserts:
@@ -188,7 +189,6 @@ tests:
     values:
       - __fixtures__/base-values.yaml
     set:
-      aiGateway.enabled: true
       global.orgName: "*"
       global.primaryOrgName: "example.com"
       global.allowedOrgIds: "00000000-0000-4000-8000-000000000001"
@@ -204,7 +204,6 @@ tests:
     values:
       - __fixtures__/base-values.yaml
     set:
-      aiGateway.enabled: true
       global.orgName: ""
       global.primaryOrgName: "example.com"
     asserts:
@@ -218,7 +217,6 @@ tests:
     values:
       - __fixtures__/base-values.yaml
     set:
-      aiGateway.enabled: true
       global.orgName: "   "
       global.primaryOrgName: "example.com"
       global.allowedOrgIds: "   "
@@ -233,7 +231,6 @@ tests:
     values:
       - __fixtures__/base-values.yaml
     set:
-      aiGateway.enabled: true
       global.orgName: null
       global.primaryOrgName: "example.com"
       global.allowedOrgIds: null

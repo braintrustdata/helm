@@ -1,5 +1,7 @@
 {{- $ordering := include "braintrust.deploymentOrdering.config" . | fromYaml -}}
-{{- if (.Values.aiGateway | default dict).enabled }}
+{{- include "braintrust.aiGateway.validate" . }}
+{{- /* Values reused from releases before these keys existed have no defaults for them. */ -}}
+{{- $tmpVolume := dig "tmpVolume" dict .Values.aiGateway | default dict -}}
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -46,6 +48,10 @@ spec:
       {{- if $ordering.enabled }}
       automountServiceAccountToken: false
       {{- end }}
+      {{- with (dig "podSecurityContext" dict .Values.aiGateway) }}
+      securityContext:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
       {{- with .Values.aiGateway.nodeSelector }}
       nodeSelector:
         {{- toYaml . | nindent 8 }}
@@ -67,6 +73,10 @@ spec:
         - name: ai-gateway
           image: "{{ .Values.aiGateway.image.repository }}:{{ .Values.aiGateway.image.tag }}"
           imagePullPolicy: {{ .Values.aiGateway.image.pullPolicy }}
+          {{- with (dig "securityContext" dict .Values.aiGateway) }}
+          securityContext:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
           ports:
             - containerPort: {{ .Values.aiGateway.service.port }}
           resources:
@@ -101,6 +111,11 @@ spec:
             {{- if .Values.aiGateway.extraEnvVars }}
             {{- toYaml .Values.aiGateway.extraEnvVars | nindent 12 }}
             {{- end }}
+          {{- if $tmpVolume.enabled }}
+          volumeMounts:
+            - name: tmp-volume
+              mountPath: /tmp
+          {{- end }}
       {{- with .Values.aiGateway.extraContainers }}
       {{- toYaml . | nindent 8 }}
       {{- end }}
@@ -108,9 +123,17 @@ spec:
         {{- if $ordering.enabled }}
         {{- include "braintrust.migrations.volumes" . | nindent 8 }}
         {{- end }}
+        {{- if $tmpVolume.enabled }}
+        - name: tmp-volume
+          emptyDir:
+            {{- if $tmpVolume.sizeLimit }}
+            sizeLimit: {{ $tmpVolume.sizeLimit | quote }}
+            {{- else }}
+            {}
+            {{- end }}
+        {{- end }}
         {{- if .Values.aiGateway.extraVolumes }}
         {{- toYaml .Values.aiGateway.extraVolumes | nindent 8 }}
-        {{- else if not $ordering.enabled }}
+        {{- else if not (or $ordering.enabled $tmpVolume.enabled) }}
         []
         {{- end }}
-{{- end }}

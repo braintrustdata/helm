@@ -1,4 +1,4 @@
-{{- if (.Values.aiGateway | default dict).enabled }}
+{{- include "braintrust.aiGateway.validate" . }}
 ---
 apiVersion: v1
 kind: ConfigMap
@@ -43,4 +43,3 @@ data:
   OTLP_HTTP_ENDPOINT: {{ printf "%s/api/pulse/otel" $appUrl | quote }}
   {{- end }}
   {{- end }}
-{{- end }}
