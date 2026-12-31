@@ -2,9 +2,9 @@
 
 With v4.0.0 or later, set `enable_loop_runtime = true` in the
 [GCP data-plane module](https://github.com/braintrustdata/terraform-google-braintrust-data-plane#loop-runtime-infrastructure)
-and apply infrastructure first. With a module that exports
-`loop_runtime.helm_chart_version`, select the chart once using
-`loop_runtime_options.helm_chart_version`. Workers run in an isolated cluster, and Loop Runtime
+and apply infrastructure first. Select the primary chart with
+`loop_runtime_options.helm_chart_version` and export the same pin as
+`helm_chart_version` from the infrastructure root. Workers run in an isolated cluster, and Loop Runtime
 stays in the primary cluster with its existing Autopilot or Standard mode.
 
 ## Helm-managed primary release
@@ -15,7 +15,7 @@ your existing Helm values:
 
 ```sh
 terraform output -raw loop_runtime_helm_values_yaml > loop-values.yaml
-primary_chart_version=$(terraform output -json loop_runtime | yq -p=json -e '.helm_chart_version')
+primary_chart_version=$(terraform output -raw helm_chart_version)
 helm upgrade --install braintrust oci://public.ecr.aws/braintrust/helm/braintrust \
   --namespace braintrust --create-namespace --version "$primary_chart_version" \
   --reset-then-reuse-values --values <existing-values.yaml> \
@@ -34,10 +34,9 @@ for the services pool.
 
 ## Terraform-managed primary release
 
-Set the primary Helm release version from the infrastructure's
-`loop_runtime.helm_chart_version` output and append `loop_runtime_helm_values_yaml`
-after your existing values. Apply infrastructure first, then update the Helm
-release.
+Set the app's `helm_chart_version` from the infrastructure root's chart pin
+and pass the optional `loop_runtime` output separately so the chart stays pinned
+when Loop is disabled. Apply infrastructure before the app.
 
 ## Clusters managed by your platform
 
