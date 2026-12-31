@@ -1,0 +1,6 @@
+{
+  "services_version": "v2.29.1",
+  "worker_chart": "oci://public.ecr.aws/braintrust/helm/sandbox-service:2.29.1@sha256:f2eaeb0312c2a45d2a14bd0bd6670dacf814f71b5ad32716439405f44080f1a0",
+  "worker_image": "public.ecr.aws/braintrust/sandbox-service@sha256:49b5c531dbe1a992a177c4e6345e7c5623ce630be8c5f28d5d1eb73b8de06868",
+  "guest_image": "public.ecr.aws/braintrust/codex-runtime@sha256:4542fd64a521057a9f6d8710f90a07c9319ff3e173a8cd38a48366295e83b453"
+}

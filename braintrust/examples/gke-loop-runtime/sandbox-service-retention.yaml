@@ -1,4 +1,3 @@
-# Overlay for a Sandbox Service release that supports filesystem retention.
+# Overlay that stores Sandbox Service filesystem checkpoints in GCS.
 # Apply the GCP infrastructure update first, then use its checkpoint_store output.
-filesystemRetention: true
 checkpointStore: "<gke_isolated_workers.checkpoint_store>"

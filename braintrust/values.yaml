@@ -309,8 +309,10 @@ loopRuntime:
     repository: public.ecr.aws/braintrust/loop-runtime
     tag: v2.29.1
     pullPolicy: IfNotPresent
-  # Separate worker chart, pinned with this release for the Terraform installer.
-  sandboxServiceChart: "https://braintrust-cf-us-east-1.s3.amazonaws.com/sandbox-service/df3419f86af831dcd3193df0bb02498286e9a80653a898c2969543358e241f03/sandbox-service-0.1.0.tgz"
+  # Separate worker chart and image, locked from VERSIONS.json. No template uses them;
+  # terraform-google-braintrust-gke-app v2 and manual installs read them.
+  sandboxServiceChart: "oci://public.ecr.aws/braintrust/helm/sandbox-service:2.29.1@sha256:f2eaeb0312c2a45d2a14bd0bd6670dacf814f71b5ad32716439405f44080f1a0"
+  sandboxServiceImage: "public.ecr.aws/braintrust/sandbox-service@sha256:49b5c531dbe1a992a177c4e6345e7c5623ce630be8c5f28d5d1eb73b8de06868"
   # Requires the same GKE custom-metrics prerequisites as api.autoscaling.
   # Without the application metric, the HPA cannot perform metric-driven scaling.
   autoscaling:
