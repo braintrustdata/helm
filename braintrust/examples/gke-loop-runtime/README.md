@@ -46,6 +46,20 @@ If Terraform manages the primary `helm_release`, append the infrastructure's
 `loop_runtime_helm_values_yaml` output to its existing `values` list, after your
 existing values. Apply infrastructure first, then update the Helm release.
 
+## Runtime storage permissions
+
+The infrastructure overlay sets `loopRuntime.serviceAccount.googleServiceAccount`
+to the dedicated runtime account. Set it manually for custom installations that
+do not use the overlay. The GCP data-plane module grants the runtime
+[`roles/storage.objectAdmin`](https://docs.cloud.google.com/storage/docs/access-control/iam-roles#standard-roles)
+on the Brainstore and API buckets when Loop Runtime is enabled.
+
+Usage accounting creates temporary markers under
+`brainstore/wal/active-writes/<wal-token>/usage_events:<org-id>/` in the Brainstore
+bucket. Custom IAM policies must grant `storage.objects.create` and
+`storage.objects.delete` on that bucket. The delete permission also covers
+individual object generations in versioned buckets.
+
 ## Clusters managed by your platform
 
 Call the [worker bootstrap module](https://github.com/braintrustdata/terraform-google-braintrust-data-plane/tree/main/modules/gke-loop-bootstrap)
