@@ -96,7 +96,7 @@ def validate_bundle(bundle):
             rf"oci://public[.]ecr[.]aws/braintrust/helm/sandbox-service:{chart_version}@sha256:[0-9a-f]{{64}}",
             bundle["worker_chart"],
         )
-        and re.fullmatch(r"public[.]ecr[.]aws/braintrust/sandbox-service[:@][^ /]+", bundle["worker_image"])
+        and re.fullmatch(r"public[.]ecr[.]aws/braintrust/sandbox-service@sha256:[0-9a-f]{64}", bundle["worker_image"])
         and re.fullmatch(r"public[.]ecr[.]aws/braintrust/codex-runtime@sha256:[0-9a-f]{64}", bundle["guest_image"])
     ):
         raise ValueError("VERSIONS.json contains invalid Sandbox Service artifacts")

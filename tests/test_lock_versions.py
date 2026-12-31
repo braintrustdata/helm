@@ -91,6 +91,13 @@ class LockVersionsTest(unittest.TestCase):
                     lock.write_text(json.dumps(bundle))
                     self.assertEqual(LOCKER["read_bundle"](lock), bundle)
 
+    def test_worker_image_must_be_pinned_by_digest(self):
+        repository = "public.ecr.aws/braintrust/sandbox-service"
+        for image in (f"{repository}:latest", f"{repository}@sha256:short"):
+            with self.subTest(image=image):
+                with self.assertRaisesRegex(ValueError, "invalid Sandbox Service artifacts"):
+                    LOCKER["validate_bundle"]({**BUNDLE, "worker_image": image})
+
     def test_annotation_tracks_the_runtime_tag_and_chart_capabilities(self):
         values = VALUES.replace('    image: "old-guest"', '    kubernetesAuth: ""\n    caKmsKey: ""\n    image: "old-guest"')
         chart = LOCKER["lock_chart"]("apiVersion: v2\n", values, BUNDLE)
